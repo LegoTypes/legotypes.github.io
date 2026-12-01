@@ -20,12 +20,12 @@
 
 <div class="page">
   <main class="content">
-    <div class="eyebrow">OPNsense plugin · os-unbound-upstream 1.6</div>
+    <div class="eyebrow">OPNsense plugin · os-unbound-upstream 1.8</div>
     <h1>Unbound Upstream via Gateway</h1>
     <p class="lede">Sends Unbound's internet lookups to a resolver inside your VPN tunnels, through the best member of a gateway group, and switches with the group. When no tunnel is up, Unbound falls back to its own forwarders, or chosen clients fail closed.</p>
 
     <h2 id="why">Why this plugin</h2>
-    <p>A VPN provider usually runs a resolver inside its tunnels, and policy routing sends your clients' traffic through them. Unbound's own queries do not follow: it forwards to one fixed list of servers, which leaves by the firewall's default route, the WAN. Pointing Unbound's forwarders at the provider's resolver by hand breaks whenever the tunnel it is reached through goes down, and nothing switches it to another tunnel or back.</p>
+    <p>A VPN provider usually runs a resolver inside its tunnels, and policy routing sends your clients' traffic through them. Unbound's own queries do not follow: it recurses, or forwards to the fixed servers set under Query Forwarding or DNS over TLS, and either way its queries leave by the firewall's default route, the WAN. Pointing Unbound's forwarders at the provider's resolver by hand breaks whenever the tunnel it is reached through goes down, and nothing switches it to another tunnel or back.</p>
     <p>The plugin makes the tunnels' gateway group decide. While the group has a usable member, Unbound's root zone forwards to that member's resolver, reached by a host route through that member's tunnel and kept off the WANs by a firewall rule. When the best member changes, so does the route. When none is usable, the root zone returns to Unbound's own forwarders (Query Forwarding or DNS over TLS), or to recursion, without flushing the cache. Either way, those lookups leave by the WAN. For clients whose lookups must only ever go through a tunnel, the plugin can withhold the fallback: while no tunnel is usable, the interfaces and networks you choose get <code>REFUSED</code> for internet names rather than an answer from outside the tunnels, and resolve again once a tunnel is back (see <a href="#fail-closed">Failing closed</a>).</p>
 
     <h2 id="how">How it works</h2>
@@ -33,7 +33,7 @@
       <li><strong>At run time, through Unbound's control channel.</strong> Switching is a forward change in the running Unbound, never a restart. The probe that checks a resolver answers always asks for the root. A recovered member is used again only after the failback delay.</li>
       <li><strong>A route and a rule per resolver.</strong> The resolver's host route goes through the active member; a block keeps its address off every other path, and a counting block shows on the page how many packets it stopped.</li>
       <li><strong>A resolver per member, or one for all.</strong> Each member can have its own resolver, or use the default one. IPv4 or IPv6; a group holds one family.</li>
-      <li><strong>A contract.</strong> Tunnel mode is refused, with each reason on the page, when the setup cannot work as designed: an unmonitored member, a group of mixed families, Unbound set not to use that family, Outgoing Network Interfaces set, or Unbound's own root zone already forwarding to a member's resolver. Save refuses those Unbound settings while the plugin is enabled, along with a root-zone forward through DNS over TLS and, for a fail-closed set, a view line in another file of Unbound's include directory.</li>
+      <li><strong>A contract.</strong> Tunnel mode is refused, with each reason on the page, when the setup cannot work as designed: an unmonitored member, a group of mixed families, Unbound set not to use that family, Outgoing Network Interfaces set, or Unbound's own root zone already forwarding to a member's resolver. The plugin's Save refuses those settings while the plugin is enabled, including a root-zone forward to a member's resolver through either Query Forwarding or DNS over TLS, and, for a fail-closed set, a view line in another file of Unbound's include directory. A change made later on Unbound's own pages is caught when tunnel mode is refused.</li>
       <li><strong>No surprises.</strong> Dry run (plan and log only) is the default. Nothing writes the configuration at run time; the only writer is Save.</li>
     </ul>
 
@@ -46,7 +46,7 @@
     </ul>
     <p>The firewall's own lookups from <code>127.0.0.1</code> are never refused. Local names keep resolving for a fail-closed client: host overrides and their reverse records, the system domain, DHCP lease names, domain overrides and the private reverse zones.</p>
     <p>The set lives in an Unbound view, in the plugin's own file in core's <code>unbound.opnsense.d</code> include directory. Unbound loads it at every start already refused, so the set is refused from the first query after a boot, a restart or an upgrade, and lifted once a member is in use. Falling back arms the refuse again before the root returns to the forwarders. Apply restarts Unbound once when the set's networks change.</p>
-    <p>The page's <strong>Fail closed</strong> row shows the set and its state: lifted, armed, not armed (with the reason and the remedy), or stuck.</p>
+    <p>The page's <strong>Fail closed</strong> row shows the set and its state: off (no set), armed, lifted, not loaded (Unbound down or not started yet), not armed (with the reason and the remedy), stuck, or a fault with its message.</p>
 
     <h2 id="settings">Settings</h2>
     <p>On <strong>Services &gt; Unbound DNS &gt; Upstream via Gateway</strong>, with its log under <strong>Upstream via Gateway Log</strong>.</p>
@@ -67,7 +67,7 @@
       </tbody>
     </table>
     </div>
-    <p>Save refuses for the fail-closed fields: a gateway-group member's interface, the loopback interface, an interface with no address, a network with host bits, <code>0.0.0.0/0</code> and <code>::/0</code>, and a network that overlaps loopback or a member's network.</p>
+    <p>While the fallback is on, Save refuses for the fail-closed fields: a gateway-group member's interface, the loopback interface, an interface with no address, a network with host bits, <code>0.0.0.0/0</code> and <code>::/0</code>, a network listed twice, and a network that overlaps loopback or a member's network.</p>
 
     <h2 id="status">Status and notifications</h2>
     <p>The page shows the mode (a member, or the fallback), the resolver, how long the member has been healthy, the last outage, the resolver's routes, the blocked-packet count and the Fail closed row. The privilege <strong>Status: Unbound DNS: Upstream via Gateway (API)</strong> reads the status and nothing else, for a poller's API key. Notify on switch POSTs each switch, and each change of a fail-closed problem, as JSON.</p>
