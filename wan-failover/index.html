@@ -20,20 +20,20 @@
 
 <div class="page">
   <main class="content">
-    <div class="eyebrow">OPNsense plugin · os-wan-failover 1.5</div>
+    <div class="eyebrow">OPNsense plugin · os-wan-failover 1.8</div>
     <h1>WAN Failover</h1>
     <p class="lede">Decides when an IPv4 WAN leaves service and when it comes back, moves connections to the right WAN in both directions, and restarts Tailscale only when the default route really changed.</p>
 
     <h2 id="why">Why this plugin</h2>
-    <p>Core's gateway monitor marks a WAN down when its loss crosses the gateway's threshold, and up again as soon as its reading drops back under it. On a link that drops packets in bursts, that flaps: the WAN leaves, returns while still lossy, and leaves again, and every change re-elects the default route. Connections opened during an outage stay on the other WAN after the preferred one recovers, because pf keeps a state on the path it was created on. Connections pinned to the failed WAN stay pinned to it. Tailscale, which picks its path once, keeps the old one.</p>
+    <p>Core's gateway monitor marks a WAN down when its loss crosses the gateway's threshold, and up again as soon as its reading drops back under it. On a link that drops packets in bursts, that flaps: the WAN leaves, returns while still lossy, and leaves again, and every change re-elects the default route. Connections opened during an outage stay on the other WAN after the preferred one recovers, because pf keeps a state on the path it was created on, and connections pinned to the failed WAN stay pinned to it. Core's per-gateway <em>Failover States</em> and <em>Failback States</em> options can kill those states, but they are off by default and kill every state of the gateway at once, on every change. Tailscale can stay on the old path until it reconnects.</p>
     <p>The plugin turns that into one decision with hysteresis: a WAN goes out on loss and comes back only once it is clean.</p>
 
     <h2 id="decides">How it decides</h2>
     <ul>
-      <li><strong>Out.</strong> A WAN whose dpinger loss exceeds the gateway's own high-loss threshold, or that is hard down, is held with core's <em>Force down</em> while another WAN is usable. A WAN whose link is down (no carrier or no IPv4 address) has no monitor at all, and is held as unavailable for as long as the link stays down.</li>
+      <li><strong>Out.</strong> A WAN whose dpinger loss over a full monitor window exceeds the gateway's own low-loss threshold (core only warns there, and marks the gateway down above the high one), or that is hard down, is held with core's <em>Force down</em> while another WAN is usable. A WAN whose link is down (no carrier or no IPv4 address) has no monitor at all, and is held as unavailable for as long as the link stays down.</li>
       <li><strong>Back.</strong> A held WAN is released only when a settled monitor window shows no loss at all, not merely loss under the threshold.</li>
       <li><strong>Never both.</strong> A hold needs a usable alternative, and every hold is released at once on positive evidence that the alternative failed.</li>
-      <li><strong>Boot.</strong> A reboot releases the holds the plugin took before routing starts, so a box never boots with a WAN it forced down.</li>
+      <li><strong>Boot.</strong> A reboot releases the holds the plugin took before routing starts. If writing that release fails, the first evaluation releases them instead. If the plugin's own state cannot be read at boot, it cannot prove the holds are its own, releases none and logs that; release the WAN on System &gt; Gateways.</li>
       <li><strong>Only its own holds.</strong> Each hold is recorded with the boot that took it, saved together with <em>Force down</em> in one config write, outside the settings where the settings API cannot change it. Only a hold that record proves is ever released: a gateway you forced down by hand, or one a restored backup brings back forced down, stays down until you untick <em>Force down</em>.</li>
     </ul>
     <p>It evaluates every minute, on every gateway monitor alarm and after a configuration change.</p>
@@ -41,7 +41,7 @@
     <h2 id="connections">Moving connections</h2>
     <p><strong>On a hold</strong>, the states routed via that WAN's gateway and interface are killed, so its connections reconnect over the other WAN at once instead of timing out.</p>
     <p><strong>On recovery</strong>, the connections that prefer the recovered WAN, by their rule's gateway or gateway-group tier or otherwise by the default route, are ended once the firewall already routes them there, so they reconnect through it. The <strong>failback delay</strong> (10 minutes by default) makes that wait until the WAN has read clean for that long; any loss restarts the wait, and a WAN held again never gets them back. <strong>Fail back now</strong> on the page ends the wait.</p>
-    <p><strong>Tailscale</strong> is restarted when the IPv4 default route moves to another gateway and stays there, so it reconnects on the new path, and only then.</p>
+    <p><strong>Tailscale</strong> is restarted when the IPv4 default route moves to another gateway and stays there, or comes back after there was none, so it reconnects on the new path. It is not restarted while the default route stays where it was.</p>
 
     <h2 id="settings">Settings</h2>
     <p>On <strong>System &gt; Gateways &gt; WAN Failover</strong>, with its log under <strong>WAN Failover Log</strong>.</p>
@@ -68,7 +68,7 @@ configctl wanfailover release        # release every hold now</code></pre>
     <h2 id="limits">Limits</h2>
     <ul>
       <li>IPv4 WANs only. IPv6 gateways are left to core.</li>
-      <li>It acts on core's own monitor readings and thresholds; set the gateways' loss thresholds and monitor periods on System &gt; Gateways. Save refuses a WAN gateway whose monitoring is disabled, or that is disabled itself.</li>
+      <li>It acts on core's own monitor readings and thresholds; set the gateways' loss thresholds and monitor periods on System &gt; Gateways. Save refuses to add a WAN gateway whose monitoring is disabled, or that is disabled itself. One already selected stays selected, and the page and the log name it: while it cannot be judged, it never backs a hold of the other WAN.</li>
       <li>Uninstalling the package releases its holds and re-syncs routing, and removes its minute job; an upgrade keeps the holds.</li>
     </ul>
 
