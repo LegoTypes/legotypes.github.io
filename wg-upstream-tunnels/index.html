@@ -85,6 +85,10 @@
 
     <h2 id="configuration">Configuration</h2>
     <p>Everything is on one page under <strong>VPN &gt; WireGuard &gt; Upstream tunnels</strong>: a settings pane, each switch with core's help (its info icon, or full help) and, for WAN pins and Only NATed traffic into tunnels, links to this page, then the tunnel list. The list is a standard OPNsense grid with one row per managed tunnel: its device and interface, endpoint, bound WAN, MTU and MSS clamp, IPv4 and IPv6 gateways with live status (drawn as on core's gateway page), monitor IPs, outbound NAT sources, gateway groups and findings. Every name links to the core page that owns it, and a gateway link opens that gateway's own edit dialog.</p>
+    <figure class="shot">
+      <a href="images/tunnel-list.png"><img src="images/tunnel-list.png" width="3552" height="1974" loading="lazy" alt="The Upstream tunnels list: four managed tunnels, two on each WAN, with endpoint, bound WAN, MTU and MSS clamp, IPv4 and IPv6 gateways up, monitors, outbound NAT sources, gateway groups and no findings"></a>
+      <figcaption>The tunnel list in service: four tunnels, two bound to each WAN, every IPv4 and IPv6 gateway up and no findings. From a live firewall, with names and addresses replaced by illustrative ones; the monitor IPs are real public resolvers. Select the image for full size.</figcaption>
+    </figure>
 
     <h2 id="create">Create</h2>
     <p>Paste or load the provider's wg-quick file, the <code>.conf</code> every provider offers for download. Only five values are read from it: <code>PrivateKey</code> and <code>Address</code> from <code>[Interface]</code>, <code>PublicKey</code>, <code>PresharedKey</code> and <code>Endpoint</code> from its single <code>[Peer]</code>. DNS, MTU, AllowedIPs, keepalive and hook lines are ignored. The file is read in your browser and sent in the request itself; the private key never reaches a command line, configd or a log.</p>
@@ -181,6 +185,10 @@
     <p>Core adds no IPv6 far-gateway host routes, so the plugin also keeps each tunnel's IPv6 address and the routes to its IPv6 next hop and its IPv6 monitor in place: at boot, after every routing reconfigure, on a new WAN address, and once a minute.</p>
 
     <h2 id="settings">Settings</h2>
+    <figure class="shot">
+      <a href="images/settings.png"><img src="images/settings.png" width="2820" height="1988" loading="lazy" alt="The plugin's Settings pane with every switch on and its help shown, including the links to this page under WAN pins and Only NATed traffic into tunnels"></a>
+      <figcaption>The Settings pane with each switch's help open: WAN pins and Only NATed traffic into tunnels link their sections of this page. Select the image for full size.</figcaption>
+    </figure>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Switch</th><th>What it does</th><th>Normally</th></tr></thead>

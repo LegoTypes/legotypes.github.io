@@ -50,6 +50,10 @@
 
     <h2 id="settings">Settings</h2>
     <p>On <strong>Services &gt; Unbound DNS &gt; Upstream via Gateway</strong>, with its log under <strong>Upstream via Gateway Log</strong>.</p>
+    <figure class="shot">
+      <a href="images/settings.png"><img src="images/settings.png" width="2940" height="1760" loading="lazy" alt="The Upstream via Gateway settings: enabled, gateway group, default resolver 10.2.0.1, failback delay, fallback to Unbound's own forwarders, fail-closed interfaces and networks, and switch notifications"></a>
+      <figcaption>The settings in service, with each field's help shown. The group name and the notification URL are illustrative. Select the image for full size.</figcaption>
+    </figure>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Setting</th><th>What it does</th><th>Default</th></tr></thead>
@@ -71,6 +75,10 @@
 
     <h2 id="status">Status and notifications</h2>
     <p>The page shows the mode (a member, or the fallback), the resolver, how long the member has been healthy, the last outage, the resolver's routes, the blocked-packet count and the Fail closed row. The privilege <strong>Status: Unbound DNS: Upstream via Gateway (API)</strong> reads the status and nothing else, for a poller's API key. Notify on switch POSTs each switch, and each change of a fail-closed problem, as JSON.</p>
+    <figure class="shot">
+      <a href="images/status.png"><img src="images/status.png" width="3220" height="1182" loading="lazy" alt="The status panel: tunnel mode through the tier 1 member, Unbound running, live and configured root forwarders, the resolver's host route, rules loaded, fail closed lifted, the last checks and switch, and every member's tier, reading and verdict"></a>
+      <figcaption>The status in tunnel mode: Unbound forwards the root zone to the provider's resolver through the tier 1 member, with all four members settled and up. The forwarders and checks are as the firewall shows them. Select the image for full size.</figcaption>
+    </figure>
 <pre><code>configctl unboundupstream state      # the status as JSON
 configctl unboundupstream stop       # undo tunnel mode now (the minute job re-enters it while enabled)</code></pre>
 
