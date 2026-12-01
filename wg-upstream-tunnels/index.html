@@ -97,6 +97,22 @@
       <li>outbound NAT, per source and family.</li>
     </ul>
     <p>Its apply runs in the order that works: template reload (writes <code>wgN.conf</code>), routes (the endpoint route exists <em>before</em> the first handshake), WireGuard, interface registration, routes again (gateways and dpinger on the new device), filter reload. The MTU is measured unless given: a don't-fragment ping bisection from the bound WAN's own address to the endpoint, minus 60 bytes of WireGuard overhead, kept within 1280–1420.</p>
+    <h3 id="naming">Name it for its use on your firewall, not its endpoint</h3>
+    <p>Providers retire servers, and a slow or blocked exit is fixed by loading another server's config. A tunnel named for the server it started on then forces a choice: keep a name that is now wrong, or rename, which core makes expensive. The name is on the instance, the peer, both gateways (<code>NAME</code> and <code>NAME-ipv6</code>), the endpoint route's description (<code>wireguard - NAME</code>) and, without "-" and "_", the interface description. Core cannot rename a gateway, so a rename means taking both gateways out of every gateway group and rule that uses them, deleting them, adding them again under the new name and putting them back.</p>
+    <p>Name the tunnel for what it does on your firewall, which a new config does not change: its WAN and its position there. Replacing the config is then Edit with the new file, and nothing needs renaming. Create gives the WireGuard peer the tunnel's name too, and Edit leaves it alone. If you would rather see which server is in use, rename the peer to it under <strong>VPN &gt; WireGuard &gt; Peers</strong> (Edit's Tunnel References table links it), the one name core lets you change freely, and rename it again with each new config.</p>
+    <p>For two WANs with two tunnels on each:</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Tunnel</th><th>Bound WAN</th><th>Gateways</th><th>Interface</th><th>Instead of</th></tr></thead>
+      <tbody>
+        <tr><td><code>vpn-primary-1</code></td><td>Primary</td><td><code>vpn-primary-1</code>, <code>vpn-primary-1-ipv6</code></td><td><code>vpnprimary1</code></td><td><code>us-west-12</code></td></tr>
+        <tr><td><code>vpn-primary-2</code></td><td>Primary</td><td><code>vpn-primary-2</code>, <code>vpn-primary-2-ipv6</code></td><td><code>vpnprimary2</code></td><td><code>us-west-31</code></td></tr>
+        <tr><td><code>vpn-secondary-1</code></td><td>Secondary</td><td><code>vpn-secondary-1</code>, <code>vpn-secondary-1-ipv6</code></td><td><code>vpnsecondary1</code></td><td><code>eu-north-08</code></td></tr>
+        <tr><td><code>vpn-secondary-2</code></td><td>Secondary</td><td><code>vpn-secondary-2</code>, <code>vpn-secondary-2-ipv6</code></td><td><code>vpnsecondary2</code></td><td><code>eu-north-23</code></td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>Illustrative names.</p>
     <p>Conventions, by instance number N (device <code>wgN</code>): listen port <code>51820+N</code>, far gateway <code>10.2.0.(3+N)</code>, IPv6 next hop <code>fd00::N:2</code>, and with unique addressing the tunnel address <code>fd00::N:1/128</code>. Unique addressing exists because providers often hand every key the same IPv6 address and FreeBSD refuses a duplicate address on two interfaces.</p>
 
     <p>A new tunnel carries nothing until a rule sends traffic to it: see <a href="after-setup/">After tunnel setup</a> for groups, policy rules, failing closed, kill states and DNS.</p>
@@ -109,7 +125,7 @@
       <li><strong>Bound WAN</strong>: the endpoint route changes gateway and the tunnel restarts so it handshakes via the new WAN.</li>
       <li><strong>Monitor IPs</strong>, IPv4 and IPv6, including removal of the old monitor's host route.</li>
       <li><strong>IPv6 on or off</strong>. Off removes the IPv6 gateway (refused while a group or rule uses it), address, allowed IPs and NAT; on needs a replacement config that assigns an IPv6 address.</li>
-      <li><strong>Server swap</strong>: load a new config, and Measure if the new server may sit on a different path. Keys, endpoint, route and addresses move together, and the tunnel restarts on the new path; new keys for the same server change no route at all.</li>
+      <li><strong>Server swap</strong>: load a new config, and Measure if the new server may sit on a different path. Keys, endpoint, route and addresses move together, and the tunnel restarts on the new path; new keys for the same server change no route at all. The peer keeps its name; if you renamed it to the server, rename it again (see <a href="#naming">Name it for its use on your firewall</a>).</li>
     </ul>
     <p>Only the differences are written, and only changed values are judged, so an odd but unchanged value never blocks another edit. The apply follows the change: NAT alone reloads the filter without touching routing; a monitor change reconfigures routes; an MTU, WAN, IPv6 or server change runs Create's apply and then restarts the tunnel.</p>
     <p>If an apply does not complete, the tunnel shows <code>apply-pending</code> and the record remembers which apply it still needs. The row's Apply button runs exactly that; only a complete apply of at least that kind, started against that record, clears it.</p>

@@ -31,12 +31,12 @@
     <table>
       <thead><tr><th>Group</th><th>Tier 1</th><th>Tier 2</th><th>Tier 3</th><th>Tier 4</th></tr></thead>
       <tbody>
-        <tr><td><code>vpn_via_a</code></td><td>vpn-a1 (WAN A)</td><td>vpn-a2 (WAN A)</td><td>vpn-b1 (WAN B)</td><td>vpn-b2 (WAN B)</td></tr>
-        <tr><td><code>vpn_via_b</code></td><td>vpn-b1 (WAN B)</td><td>vpn-b2 (WAN B)</td><td>vpn-a1 (WAN A)</td><td>vpn-a2 (WAN A)</td></tr>
+        <tr><td><code>vpn_via_primary</code></td><td>vpn-primary-1</td><td>vpn-primary-2</td><td>vpn-secondary-1</td><td>vpn-secondary-2</td></tr>
+        <tr><td><code>vpn_via_secondary</code></td><td>vpn-secondary-1</td><td>vpn-secondary-2</td><td>vpn-primary-1</td><td>vpn-primary-2</td></tr>
       </tbody>
     </table>
     </div>
-    <p>Illustrative names. The IPv6 groups mirror these with each tunnel's IPv6 gateway.</p>
+    <p>Illustrative names. The IPv6 groups mirror these with each tunnel's IPv6 gateway. The names say which WAN a tunnel rides and its position, and which WAN a group prefers, never which server is behind a tunnel. A server swap then changes no gateway, group or rule (see <a href="../#naming">Name it for its use on your firewall, not its endpoint</a>).</p>
     <h2>Policy rules</h2>
     <p>On each interface whose traffic should use a tunnel, a pass rule with the group as its gateway and a destination that excludes local networks: an inverted alias of your private ranges (including the tailnet and ULA ranges, if you use them) never catches local traffic, whatever the rule order. Write one rule per IP version, each naming the group of its own family; core silently disables a rule whose IP version differs from its gateway's. The rule's source must also be one of the tunnel's NAT sources (Edit), or the plugin's guard drops the untranslated traffic.</p>
     <h2>Failing closed</h2>
