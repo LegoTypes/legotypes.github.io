@@ -39,8 +39,9 @@
 sha256 -q /tmp/legotypes-pkg-signing.pub</code></pre>
 
     <h2 id="bootstrap">2. Add the repository (once)</h2>
-    <p>Still in the shell on the firewall, run these commands. They write the fingerprint and the repository's address, install <code>os-legotypes</code> from the signed repository, register it with the firmware as the GUI does for any plugin, and remove the temporary fingerprint file:</p>
-<pre><code>mkdir -p /usr/local/etc/pkg/fingerprints/LegoTypes/trusted
+    <p>Still in the shell on the firewall, run these commands. They are for <code>sh</code>: the shell the console and SSH give root is csh, which reads the <code>&lt;&lt;'EOF'</code> blocks differently, so the first line starts <code>sh</code> and the last leaves it. They write the fingerprint and the repository's address, install <code>os-legotypes</code> from the signed repository, register it with the firmware as the GUI does for any plugin, and remove the temporary fingerprint file:</p>
+<pre><code>sh
+mkdir -p /usr/local/etc/pkg/fingerprints/LegoTypes/trusted
 cat &gt; /usr/local/etc/pkg/fingerprints/LegoTypes/trusted/bootstrap &lt;&lt;'EOF'
 function: "sha256"
 fingerprint: "213c16793ee5bec26098d5be9017e0888af98a94b86e4abddc4e42a78bbe4610"
@@ -56,8 +57,9 @@ LegoTypes: {
 EOF
 pkg update -r LegoTypes &amp;&amp; pkg install -y -r LegoTypes os-legotypes &amp;&amp; \
   /usr/local/opnsense/scripts/firmware/register.php install os-legotypes
-rm /usr/local/etc/pkg/fingerprints/LegoTypes/trusted/bootstrap</code></pre>
-    <p><code>pkg update -r LegoTypes</code> should end with <code>LegoTypes repository update completed</code>; a signature problem shows as <code>No trusted public keys found</code>, and nothing from the repository is used. The package installs the fingerprint on the firewall, and later releases update it: a key rotation adds a new dated fingerprint file.</p>
+rm /usr/local/etc/pkg/fingerprints/LegoTypes/trusted/bootstrap
+exit</code></pre>
+    <p><code>pkg update -r LegoTypes</code> should end with <code>LegoTypes is up to date.</code>; a signature problem shows as <code>No trusted public keys found</code>, and nothing from the repository is used. The package installs the fingerprint on the firewall, and later releases update it: a key rotation adds a new dated fingerprint file.</p>
 
     <h2 id="install">3. Install plugins</h2>
     <p><strong>System &gt; Firmware &gt; Plugins</strong> lists the LegoTypes plugins beside the official ones; install with the <strong>+</strong> button. They show <strong>tier 4</strong>: OPNsense reserves its trusted tiers for its own repository and Zenarmor's, and marks every community repository tier 4.</p>
@@ -69,7 +71,7 @@ rm /usr/local/etc/pkg/fingerprints/LegoTypes/trusted/bootstrap</code></pre>
     </ul>
 
     <h2 id="support">Supported</h2>
-    <p>OPNsense 26.7 on amd64 (FreeBSD 15). Packages are built and signed by the repository's GitHub Actions workflow from the plugin sources in <a href="https://github.com/LegoTypes/plugins">LegoTypes/plugins</a>; every published build is also kept as a <a href="https://github.com/LegoTypes/opnsense-repo/releases">release</a>.</p>
+    <p>OPNsense 26.7 on amd64 (FreeBSD 15). Packages are built and signed by the repository's GitHub Actions workflow from the plugin sources in <a href="https://github.com/LegoTypes/plugins">LegoTypes/plugins</a>, and <code>os-legotypes</code> from the repository's own source; every published build is also kept as a <a href="https://github.com/LegoTypes/opnsense-repo/releases">release</a>.</p>
   </main>
 </div>
 
