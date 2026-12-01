@@ -31,28 +31,28 @@
     <h2 id="use">Using it</h2>
     <p><strong>Firewall &gt; Diagnostics &gt; MAC Alias Cache</strong> lists each MAC alias with its entries, the MACs that match, the addresses cached versus those host discovery reports now, and the aliases that nest it.</p>
     <p><strong>Flush &amp; rebuild</strong> replaces the cache with one seeded only from current host discovery data and rebuilds every MAC alias and every alias nesting one, under core's own alias update lock. If the host list cannot be read, or is empty, it refuses and changes nothing, because core would otherwise rebuild every MAC alias as empty. It also refuses read-only users, runs one flush at a time, checks each host row's MAC and address before it reaches the cache, and refuses when the core files it relies on no longer match what it was built against (after a core update). The cache keeps core's own permissions.</p>
-    <p>When core carries its fix for <a href="https://github.com/opnsense/core/issues/10114">opnsense/core#10114</a>, the page says so: MAC aliases may then drop a vanished address on their own, and the addresses from the neighbor table (below) may no longer reach the aliases.</p>
+    <p>Core's issue for this, <a href="https://github.com/opnsense/core/issues/10114">opnsense/core#10114</a>, was closed without a fix, and core 26.7.10 still keeps an address 12 hours. Should a later release carry one, the page says so: MAC aliases may then drop a vanished address on their own, and the addresses from the neighbor table (below) may no longer reach the aliases.</p>
     <p>From a shell, as root: <code>configctl macaliascache status</code> and <code>configctl macaliascache flush</code>.</p>
 
     <h2 id="neighbors">Addresses host discovery misses</h2>
-    <p>Host discovery records an IPv6 address when it sees a host send a neighbor solicitation or advertisement from it. A host that answers for a privacy address from its stable address never gets a row for the privacy address (<a href="https://github.com/opnsense/hostwatch/issues/39">opnsense/hostwatch#39</a>). A MAC alias for that host then holds one address while the host opens connections from several, and a rule on the alias misses them.</p>
+    <p>Host discovery records an IPv6 address when it sees a host send a neighbor solicitation or advertisement from it. A host that answers for a privacy address from its stable address gets no row for the privacy address unless host discovery's <strong>Promiscuous mode</strong> is on: the network card then passes the duplicate address detection probe the host sends for it, and host discovery records the address from that (<a href="https://github.com/opnsense/hostwatch/issues/39">opnsense/hostwatch#39</a>). With it off, a MAC alias for that host holds one address while the host opens connections from several, and a rule on the alias misses them.</p>
     <p>Since 1.4 the page has a setting, <strong>Add addresses from the neighbor table</strong>, off by default. Tick it and press Apply. While it is on, and while host discovery is on, the plugin adds to core's cache, each minute, the IPv6 addresses the kernel's neighbor table has for a MAC of a MAC alias and host discovery does not list for that MAC. Core's own alias update then puts them in the alias and in every alias nesting it. The page lists them under their MAC.</p>
     <p>Turned off again, the addresses leave the cache at once and the aliases at core's next update. Removing the package does the same. A flush keeps them while the setting is on, since the neighbor table is current data too.</p>
     <p>The page warns, while the setting is on, when the update has failed for ten minutes, when a limit kept addresses out, when core no longer merges such entries, and when no update has completed for two hours. From a shell: <code>configctl macaliascache neighbors</code> runs one update.</p>
 
     <h2 id="limits">Limits</h2>
     <ul>
-      <li>A flush cannot remove an address host discovery still reports; those age out with host discovery's own expiry (Interfaces &gt; Neighbors &gt; Automatic Discovery).</li>
+      <li>A flush cannot remove an address host discovery still reports; those age out with host discovery's own expiry (Interfaces &gt; Hostwatch &gt; Settings, <em>Expire/cleanup IPv4</em> and <em>Expire/cleanup IPv6</em>).</li>
       <li>It does not probe hosts: host discovery records ARP and NDP only, which an active host with a fresh entry does not send.</li>
-      <li>A flush runs only when asked, and nothing runs on install. With the neighbor-table setting off, the package's minute job does nothing: it reads no file of core's, runs no program and takes no lock.</li>
+      <li>A flush runs only when asked, and nothing runs on install. With the neighbor-table setting off and nothing of the plugin's left in core's cache (so wherever it was never on, and from the first run after it was turned off that finds none left), the package's minute job does nothing: it reads no file of core's, runs no program and takes no lock.</li>
     </ul>
     <p>For the addresses from the neighbor table:</p>
     <ul>
       <li>IPv6 only, and only while host discovery is on. With it off, core reads the neighbor table itself.</li>
       <li>The aliases never hold more than 32 such addresses for one MAC and 1024 in all. Over a limit, the addresses now in the neighbor table come first, and the page counts the ones left out.</li>
-      <li>Up to about 90 seconds pass between the firewall first resolving a new address and the alias holding it: the plugin reads the neighbor table at second 30 of each minute, and core rebuilds the aliases at second 0. A connection opened earlier keeps the rule it matched.</li>
+      <li>Up to about 90 seconds pass between the firewall first resolving a new address and the alias holding it: the plugin reads the neighbor table at second 30 of each minute, and core rebuilds the aliases at second 0. It takes three minutes in the rare minute core skips an alias it has just rebuilt. A connection opened earlier keeps the rule it matched.</li>
       <li>After the firewall restarts, core's cache and the neighbor table start empty. Each of these addresses is out of its alias until its host talks again and both runs have passed.</li>
-      <li>An address stays 12 hours after it left the neighbor table, the lifetime of core's cache. A flush drops it at once.</li>
+      <li>An address stays up to 12 hours after it left the neighbor table, the lifetime of core's cache. A flush drops it at once.</li>
       <li>A MAC alias with an update frequency is rebuilt at that frequency, not each minute, so it gains and loses these addresses only then.</li>
       <li>A neighbor table of more than about 6,000 entries counts as unreadable: nothing is added, and the page says so once that has lasted ten minutes.</li>
     </ul>
