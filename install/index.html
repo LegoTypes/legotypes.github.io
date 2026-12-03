@@ -53,7 +53,7 @@
     <p>To work it out yourself, download the key and hash it. The result should match the line above, the <code>FINGERPRINT</code> line in <a href="install.sh">the script</a>, and the copy in the repository source (all are served by LegoTypes, so the comparison checks the download, not LegoTypes itself):</p>
 <pre><code>fetch -o /root/legotypes-pkg-signing.pub https://legotypes.github.io/opnsense-repo/legotypes-pkg-signing.pub
 sha256 -q /root/legotypes-pkg-signing.pub</code></pre>
-    <p>The package installs the fingerprint on the firewall, and later releases update it: a key rotation adds a new dated fingerprint file.</p>
+    <p>You do this only once. Updates then arrive through System &gt; Firmware &gt; Updates, including any change to the signing key: an <code>os-legotypes</code> update adds the new key's fingerprint before the repository starts using it.</p>
 
     <h2 id="by-hand">By hand</h2>
     <p>These are the script's steps, without it. They are for <code>sh</code>: the shell the console and SSH give root is csh, which reads the <code>&lt;&lt;</code> blocks differently, so the first line starts <code>sh</code> and the last leaves it.</p>
