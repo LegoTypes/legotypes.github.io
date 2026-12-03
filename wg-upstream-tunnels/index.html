@@ -44,7 +44,7 @@
   </aside>
 
   <main class="content">
-    <div class="eyebrow">OPNsense plugin · os-wg-client-tunnels 3.14</div>
+    <div class="eyebrow">OPNsense plugin · os-wg-client-tunnels 3.15</div>
     <h1>WireGuard Upstream Tunnels</h1>
     <p class="lede">Turns a VPN provider's WireGuard config file into a policy-routed upstream on OPNsense in one dialog, keeps it enforced, and tells you when someone changes a piece of it by hand.</p>
 
@@ -81,7 +81,7 @@
     </table>
     </div>
     <h2 id="source">Source and install</h2>
-    <p>Install it from the signed LegoTypes repository: see <a href="../install/">Install</a>. The plugin is not in the official OPNsense repository. Source: <a href="https://github.com/LegoTypes/plugins/tree/main/net/wg-client-tunnels">LegoTypes/plugins, <code>net/wg-client-tunnels</code></a>. The package is <code>os-wg-client-tunnels</code>; its page URL, configd actions and namespace keep the <code>wgclienttunnels</code> name. It targets OPNsense 26.7 with core's built-in WireGuard, and its changelog is in <code>pkg-descr</code>.</p>
+    <p>Install it from the signed LegoTypes repository: see <a href="../install/">Install</a>. The plugin is not in the official OPNsense repository. Source: <a href="https://github.com/LegoTypes/plugins/tree/main/net/wg-client-tunnels">LegoTypes/plugins, <code>net/wg-client-tunnels</code></a>. The package is <code>os-wg-client-tunnels</code>; its page URL, configd actions and namespace keep the <code>wgclienttunnels</code> name. It needs OPNsense 26.7.10 or later, with core's built-in WireGuard, and its changelog is in <code>pkg-descr</code>.</p>
 
     <h2 id="configuration">Configuration</h2>
     <p>Everything is on one page under <strong>VPN &gt; WireGuard &gt; Upstream tunnels</strong>: a settings pane, each switch with core's help (its info icon, or full help) and, for WAN pins and Only NATed traffic into tunnels, links to this page, then the tunnel list. The list is a standard OPNsense grid with one row per managed tunnel: its device and interface, endpoint, bound WAN, MTU and MSS clamp, IPv4 and IPv6 gateways with live status (drawn as on core's gateway page), monitor IPs, outbound NAT sources, gateway groups and findings. Every name links to the core page that owns it, and a gateway link opens that gateway's own edit dialog.</p>
@@ -159,7 +159,7 @@
     <p><strong>What it leaves open.</strong> It does not keep a policy rule's traffic off the WANs: a rule that loses its gateway (a lone tunnel gateway that is disabled, or a group whose tier 1 is disabled while the others are down) sends its traffic out by the default route. <a href="after-setup/#vpn-only-tag">A VPN-only tag</a> closes that.</p>
 
     <p>The plugin's rules of both kinds are described <code>WireGuard Upstream Tunnels: …</code> and labelled with a stable 32-hex hash so the live firewall log can name them. On Firewall &gt; Rules they appear in the <strong>Automatically generated rules</strong> group, which the page keeps collapsed until you open it.</p>
-    <p>If a filter reload cannot build these rules, the firewall keeps enforcing the pins it last put in place, and the tunnel shows <code>render-fallback</code> until a reload succeeds and replaces them. The pins never simply vanish.</p>
+    <p>If a filter reload cannot build these rules, the firewall keeps enforcing the pins and the MSS clamp it last put in place, and the tunnel shows <code>render-fallback</code> until a reload succeeds and replaces them. The pins never simply vanish.</p>
 
     <h2 id="default-route">Default-route exclusion</h2>
     <p>Core's default-gateway election returns the first gateway that is not disabled, defunct or forced down (or down, with <em>Gateway switching</em> on), ordered by the Upstream Gateway flag, then priority, then position in <code>config.xml</code>. Priority 255 is the floor, so tunnels can be ordered last but never excluded. When the WANs are forced down, or down with Gateway switching on, a tunnel wins, and the whole network's default route quietly becomes the VPN. It does not blackhole, the provider NATs it, so everything keeps working and every status page reads up, which is exactly what makes it easy to miss. A default installed that way also outlives the tunnel being forced down: the reconfigure never deletes a stale default.</p>
@@ -172,7 +172,7 @@
 
     <h2 id="mtu">MTU and the MSS clamp</h2>
     <p>Providers announce an MSS that assumes a 1420-byte tunnel MTU. On a WAN with a smaller path MTU (mobile links are the usual case) a tunnel sized correctly at, say, 1376 drops the 1420-byte packets hosts send, and the packet-too-big notice goes to the NATed tunnel address, never to the LAN host. TLS handshakes hang.</p>
-    <p>The plugin clamps TCP MSS on every enabled, assigned tunnel whose MTU is in range (an unbound tunnel and one with a blocking finding included) to its effective MTU, MTU−40 for IPv4 and MTU−60 for IPv6, in both directions, with one <code>match on wgN … scrub (max-mss …)</code> rule per family in a dedicated head anchor. The effective MTU is the instance MTU, or the interface MTU when one is set there (core applies it last, and the tunnel shows <code>mtu-override</code>; every apply that would only reread WireGuard's file then runs as the tunnel apply, so the interface MTU stays on the device). A change made through Edit applies at once; a change made on core's pages is picked up by the config-save reconcile, which reloads just the anchor. Setting an MSS by hand on the tunnel interface is unnecessary and shows as <code>legacy-mss</code>.</p>
+    <p>The plugin clamps TCP MSS on every enabled tunnel whose interface is assigned and enabled and whose MTU is in range (an unbound tunnel and one with a blocking finding included) to its effective MTU, MTU−40 for IPv4 and MTU−60 for IPv6, in both directions, with one <code>match on wgN … scrub (max-mss …)</code> rule per family in the main ruleset. These rules allow and block nothing, and are listed on Firewall &gt; Rules under <strong>Automatically generated rules</strong>, beside the pins. The effective MTU is the instance MTU, or the interface MTU when one is set there (core applies it last, and the tunnel shows <code>mtu-override</code>; every apply that would only reread WireGuard's file then runs as the tunnel apply, so the interface MTU stays on the device). A change made through Edit applies at once; a change made on core's pages is picked up within about a minute, with a filter reload. Setting an MSS by hand on the tunnel interface is unnecessary and shows as <code>legacy-mss</code>.</p>
 
     <h2 id="health">Health mirror</h2>
     <p>Four times a minute, in two passes and one save:</p>
@@ -229,7 +229,7 @@
         <tr><td><code>ipv6-monitor-config</code></td><td>The IPv6 monitor is set up in a way that can misread: core may route it, its thresholds are tighter than the IPv4 gateway's, or the plugin's IPv6 routes are switched off. Saving the monitor again in Edit repairs the first two.</td></tr>
         <tr><td><code>sentinel-missing</code></td><td>The default-route exclusion's sentinel gateways are missing. Check default-route exclusion creates them.</td></tr>
         <tr><td><code>render-failed</code></td><td>The last filter reload could not build the plugin's rules, and there are no earlier pins to keep; they are missing until the next reload succeeds. The reason is in VPN &gt; WireGuard &gt; Log File.</td></tr>
-        <tr><td><code>render-fallback</code></td><td>The last filter reload could not build the plugin's rules, so the firewall keeps the pins it last put in place; the next reload that succeeds replaces them. The reason is in VPN &gt; WireGuard &gt; Log File.</td></tr>
+        <tr><td><code>render-fallback</code></td><td>The last filter reload could not build the plugin's rules, so the firewall keeps the pins and the MSS clamp it last put in place; the next reload that succeeds replaces them. The reason is in VPN &gt; WireGuard &gt; Log File.</td></tr>
         <tr><td><code>apply-pending</code></td><td>A Create or Edit saved but its apply did not complete. The row's Apply runs what is still needed.</td></tr>
         <tr><td><code>core-value-invalid</code></td><td>A setting the tunnel depends on holds a value core would not accept (a restored or hand-edited configuration). The plugin ignores the value until it is corrected or deleted on its core page.</td></tr>
         <tr><td><code>core-contract</code></td><td>A core update changed a core internal the plugin copies (the gateway lock and routing alarm, the sentinels' gateway election, the gateway watcher's reload, the peer-name rule and others), so the part of the plugin that copies it may not match core. VPN &gt; WireGuard &gt; Log File names which. Install a plugin update that matches this core.</td></tr>
