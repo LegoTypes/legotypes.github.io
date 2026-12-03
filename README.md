@@ -9,7 +9,8 @@ no Jekyll (`.nojekyll`), no external scripts or fonts.
 | Path | Page |
 |---|---|
 | `/` | Landing: the plugins as a card grid, and a pointer to the install guide |
-| `/install/` | Adding the signed LegoTypes package repository to OPNsense: the bootstrap command, the signing-key fingerprint and how to check it, updates and removal |
+| `/install/` | Adding the signed LegoTypes package repository to OPNsense: the command that does it, the signing-key fingerprint and how to check it, the steps by hand, updates and removal |
+| `/install/install.sh` | The script that command downloads, checks against the sha256 the page pins, and runs |
 | `/wg-upstream-tunnels/` | `os-wg-client-tunnels`: why, what it builds and enforces, settings, findings, command line |
 | `/wg-upstream-tunnels/after-setup/` | What is left to core's pages after Create: gateway groups, policy rules, failing closed, kill states, DNS choices |
 | `/wan-failover/` | `os-wan-failover`: holding a lossy WAN out, moving connections, restarting Tailscale |
@@ -34,5 +35,21 @@ push to `main`; Pages deploys within a minute or two.
 Keep examples on the pages to documentation address ranges (192.0.2.0/24,
 198.51.100.0/24, 203.0.113.0/24, 2001:db8::/32) and synthetic names.
 
-If the repository's signing key changes, update the fingerprint on `/install/` in
+## The install script
+
+The install page's command pins the sha256 of `install/install.sh`, so change the
+script and the page in one commit, and run the tests before pushing:
+
+```sh
+sh tests/run.sh
+```
+
+The same command is in the [LegoTypes/plugins](https://github.com/LegoTypes/plugins)
+README. Push its new sha256 there right after the page's. Until the copies agree, and
+for up to 10 minutes after a push while Pages still serves the old files, a pasted
+command can stop at the checksum: it then runs nothing. `sh tests/run.sh --live`
+checks the served script, the served key and that README.
+
+If the repository's signing key changes, change `FINGERPRINT` in the script, the
+fingerprint on the page (in the callout and by hand) and the script's sha256, all in
 the same change that publishes the new key.
