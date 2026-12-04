@@ -133,13 +133,20 @@
     <p>Install it from the signed LegoTypes repository: see <a href="../install/">Install</a>. The plugin is not in the official OPNsense repository. Source: <a href="https://github.com/LegoTypes/plugins/tree/main/net/wg-client-tunnels">LegoTypes/plugins, <code>net/wg-client-tunnels</code></a>. The package is <code>os-wg-client-tunnels</code>; its page URL, configd actions and namespace keep the <code>wgclienttunnels</code> name. It needs OPNsense 26.7.10 or later, with core's built-in WireGuard. What changed in each version: <a href="https://github.com/LegoTypes/plugins/blob/main/net/wg-client-tunnels/pkg-descr">Changelog</a>. What is proven before a release, and how to run the tests: <a href="https://github.com/LegoTypes/plugins/blob/main/net/wg-client-tunnels/TESTING.md">Testing</a>.</p>
 
     <h2 id="configuration">Configuration</h2>
-    <p>Everything is on one page, <strong>VPN &gt; WireGuard &gt; Upstream tunnels</strong>:</p>
-    <ul>
-      <li><strong>Settings.</strong> Each switch has core's help, behind its info icon or full help. WAN pins and Only NATed traffic into tunnels also link to this page.</li>
-      <li><strong>The tunnels the plugin manages</strong>, one row each: device and interface, endpoint, bound WAN, MTU and MSS clamp, gateways with live status, monitor IPs, outbound NAT sources, gateway groups and findings.</li>
-      <li><strong>The WireGuard instances it does not manage</strong>, each with Adopt.</li>
-    </ul>
-    <p>Every name in the tunnel list links to the core page that owns it, and a gateway's link opens that gateway's own edit dialog. Rebind and Apply are only on the rows that need them.</p>
+    <p>A tunnel takes one file from your provider and a few choices, in one dialog. On <strong>VPN &gt; WireGuard &gt; Upstream tunnels</strong>:</p>
+    <ol>
+      <li>Select <strong>Create</strong> and load your provider's file.</li>
+      <li>Give the tunnel a name and choose the WAN it should leave by.</li>
+      <li>Enter a monitor IP, an address the firewall pings through the tunnel to see that it works.</li>
+      <li>Choose the networks you will send through it, or copy them from a tunnel you already have.</li>
+      <li>Select <strong>Save</strong>. The plugin measures the MTU, builds every piece and starts the tunnel.</li>
+    </ol>
+    <figure class="shot dialog">
+      <a href="images/create.png"><img src="images/create.png" width="2066" height="2466" loading="lazy" alt="The Create tunnel dialog, filled in and ready to save: a WireGuard config read with Load file, the name vpn-primary-1, the peer label us-west-12 from the file's name, the bound WAN, a monitor IP, LAN net as the NAT source, the MTU left empty, and the boxes for the two block rules all on"></a>
+      <figcaption>The whole dialog, ready to save. Load file also filled in the peer label, from the file's name. The MTU stays empty, because Save measures it. The keys, names and addresses are made up. Select the image for full size.</figcaption>
+    </figure>
+    <p>Then send traffic to it: see <a href="after-setup/">After tunnel setup</a>. <a href="#create">Create</a> explains each field. If you want to see the plugin's rules before they block, start with <a href="#look-first">Look before it acts</a>.</p>
+    <p>Your tunnels are then listed on the same page, one row each, with their gateways' live status. Anything that needs your attention is under Findings, and every name links to the core page that owns it. The page also has the plugin's <a href="#settings">Settings</a>, and the WireGuard instances it does not manage yet, each with <a href="#adopting-existing-tunnels">Adopt</a>.</p>
     <figure class="shot">
       <a href="images/tunnel-list.png"><img src="images/tunnel-list.png" width="3558" height="1946" loading="lazy" alt="The Upstream tunnels list: four managed tunnels, two on each WAN, with endpoint, bound WAN, MTU and MSS clamp, IPv4 and IPv6 gateways up, monitors, outbound NAT sources, gateway groups, no findings, and the buttons Edit, Firewall rules, Stop managing and Remove on each row"></a>
       <figcaption>The tunnel list: four tunnels, two bound to each WAN, every IPv4 and IPv6 gateway up and no findings. The buttons at the end of each row are, from the left, Edit, Firewall rules, Stop managing and Remove. From a live firewall, with names and addresses replaced by illustrative ones; the monitor IPs are real public resolvers. Select the image for full size.</figcaption>
@@ -297,7 +304,7 @@
       </tbody>
     </table>
     </div>
-    <figure class="shot" id="firewall-rules-dialog">
+    <figure class="shot dialog" id="firewall-rules-dialog">
       <a href="images/firewall-rules.png"><img src="images/firewall-rules.png" width="2034" height="1476" loading="lazy" alt="The Firewall rules dialog of a tunnel: a row each for WAN pins and Only NATed traffic into tunnels, with the Create and Enabled boxes on, the state Blocking, the rule's ID and a log link, the notes below them, and the buttons Close and Save"></a>
       <figcaption>Firewall rules on a tunnel's row, with both rules blocking. The rule's ID opens it on Firewall: Rules, and <em>log</em> opens the live log for it. From a live firewall, with the rule IDs replaced by illustrative ones. Select the image for full size.</figcaption>
     </figure>
