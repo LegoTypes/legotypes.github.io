@@ -32,7 +32,11 @@
       </li>
       <li><a href="#connections">Moving connections in detail</a></li>
       <li><a href="#notes">What the page's notes mean</a></li>
-      <li><a href="#how">How it works in detail</a></li>
+      <li><a href="#how">How it works in detail</a>
+        <ol>
+          <li><a href="#ipv6">IPv6</a></li>
+        </ol>
+      </li>
       <li><a href="#cli">Command line</a></li>
     </ol>
   </aside>
@@ -132,6 +136,15 @@
       <li><strong>No monitor restarts.</strong> OPNsense's gateway watcher is told to read the flag again, so every monitor keeps running with what it has measured. If the watcher cannot take the change, OPNsense's full routing configuration runs instead. That restarts the monitors, and the log says so.</li>
       <li><strong>It checks OPNsense first.</strong> Each run checks the parts of OPNsense that the plugin relies on. When an update has changed one, the page and the log name it, and the plugin stops what depends on it. It then takes no new hold, and releases its holds when it can no longer judge the WANs.</li>
       <li><strong>Turned off or removed.</strong> Turned off, it releases its holds at once, and its minute job goes. Removing the package does the same and also deletes its state.</li>
+    </ul>
+
+    <h3 id="ipv6">IPv6</h3>
+    <p>The plugin holds only IPv4 gateways. The IPv6 gateway of the same WAN is a gateway of its own, and OPNsense judges it with its own thresholds.</p>
+    <ul>
+      <li><strong>Addresses from one provider.</strong> A device's IPv6 address comes from the WAN that gave your network its prefix. Sent out of the other WAN, its packets are usually dropped, and replies would come back to the first WAN.</li>
+      <li><strong>Only one WAN has IPv6.</strong> Then there is no other WAN to move to.</li>
+      <li><strong>During a hold,</strong> IPv6 goes on over the held WAN, with the loss that it has. If that WAN is down altogether, IPv6 stops, and most programs go on over IPv4.</li>
+      <li><strong>Do you translate IPv6 prefixes (NPTv6)?</strong> Then the other WAN can carry the traffic. Use a gateway group for IPv6 and OPNsense's own <em>Failover States</em> for it.</li>
     </ul>
 
     <h2 id="cli">Command line</h2>
