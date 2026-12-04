@@ -174,8 +174,8 @@
     <ul>
       <li><strong>The plugin cannot use the tunnel's WAN.</strong> The list shows <code>wan-unavailable</code>. What WAN pins would block depends on the reason:
         <ul>
-          <li>The plugin cannot tell which interface the WAN is, for example because its gateway was never saved. WAN pins would block the tunnel's connection to its server on every interface, and the tunnel would stop, even if it works now.</li>
-          <li>The WAN's gateway is disabled, but its interface is not. WAN pins would block the connection on every interface but that WAN's. The tunnel would stop if the connection leaves by another one, which can happen because core sets no route through a disabled gateway.</li>
+          <li>The plugin cannot tell which interface the WAN is, for example because its gateway was never saved. WAN pins would block the tunnel's connection to its server on every interface. A tunnel that works now would stop when it next has to open a new connection to its server.</li>
+          <li>The WAN's gateway is disabled, but its interface is not. WAN pins would block the connection on every interface but that WAN's. The tunnel would stop when a new connection to its server leaves by another one, which can happen because core sets no route through a disabled gateway.</li>
         </ul>
         <a href="#saved-gateway">Save the gateway</a>, or enable it and its interface, before you let the rule block. Until then, leave Enabled off for WAN pins. Edit and Settings do not give this warning.</li>
       <li><strong>There is no outbound NAT (<code>nat-missing</code>).</strong> The rule for only NATed traffic would drop everything your networks send into the tunnel, or all of it for one IP version. Add <a href="#outbound-nat">outbound NAT</a>, or see <a href="#routed-without-nat">A tunnel that routes without NAT</a>.</li>
@@ -194,14 +194,15 @@
       </tbody>
     </table>
     </div>
-    <p>Settings has an Enabled box under each of the two options as well. Off, it makes that kind of rule log only for every tunnel, whatever the tunnel's own Enabled says.</p>
+    <p>Two tunnels you built by hand can have the same server address. If the WAN pin of one blocks, it blocks the other's connection to that server too, also when the other is log only, has Create off or is disabled. The other then reads <em>Blocking: another tunnel with the same endpoint is enforced</em>.</p>
+    <p>Settings has a box for each of the two options as well, <strong>Enabled: WAN pins</strong> and <strong>Enabled: only NATed traffic</strong>. Off, it makes that kind of rule log only for every tunnel, whatever the tunnel's own Enabled says.</p>
     <p>To review a tunnel's rules:</p>
     <ol class="steps">
       <li>Open Firewall rules on its row, turn Enabled off and select Save. The dialog shows what the firewall has loaded, not only what is saved. If it says <em>Not loaded yet</em>, close it and open it again after a moment, until it says <em>Log only</em>. If it says <em>None</em>, there is nothing to review until the reason beside it is gone.</li>
-      <li>Select the rule's ID. <strong>Firewall: Rules</strong> opens in a new tab, filtered to that rule. It is in the group <strong>Automatically generated rules</strong>, which is collapsed: open the group to see it. The description names the tunnel, for example <code>WireGuard Upstream Tunnels: vpn-primary-1: only NATed traffic into the tunnel, log only, blocks nothing</code>.</li>
+      <li>Select the rule's ID. <strong>Firewall: Rules</strong> opens in a new tab, filtered to that rule. It is in the group <strong>Automatically generated rules</strong>. Open that group: it is collapsed, and the list looks empty until you do. Core shows a log-only rule with the green arrow of a pass rule, but the rule neither passes nor blocks anything. The description names the tunnel, for example <code>WireGuard Upstream Tunnels: vpn-primary-1: only NATed traffic into the tunnel, log only, blocks nothing</code>.</li>
       <li>Use the tunnel from each network that should use it, with new connections. A log-only rule sees a connection when it starts, so connections that were already open are not in the log. This tests the rule for only NATed traffic. WAN pins need <a href="#review-wan-pins">a test of their own</a>.</li>
       <li>Select <em>log</em> beside the ID. The live log opens in a new tab, filtered to that rule. Core gives these entries no colour, unlike passed and blocked ones, and no icon beside the action in their details. Look for <code>match</code> in the Action column and the rule's description in the Label column.</li>
-      <li>Once nothing is logged that should get through, turn Enabled on and select Save. Once the rule is loaded, the state reads <em>Blocking</em>. If Enabled is off for this rule in Settings, it stays at <em>Log only</em>, and the dialog says so.</li>
+      <li>Once nothing is logged that should get through, turn Enabled on and select Save. Once the rule is loaded, the state reads <em>Blocking</em>. If its Enabled box in Settings is off, it stays at <em>Log only</em>, and the dialog says so.</li>
     </ol>
     <p>What an entry means depends on the rule:</p>
     <ul>
@@ -217,24 +218,24 @@
       <li>Then look at the rule's log. If the connection is back from the right Source and the rule has logged nothing new, the tunnel left by its own WAN. An empty log with the wrong Source proves nothing.</li>
     </ol>
     <p>An empty log speaks only for the connections made since the rule was loaded, and for WAN pins that is none until the tunnel has opened a new one. The live log also looks through its latest entries only, so on a busy firewall look soon after the test, or choose a larger <em>History size</em> there.</p>
-    <p>While a rule is log only, the tunnel's row shows <code>pins-log-only</code> or <code>nat-only-log-only</code>. Turning Enabled on does not cut connections that are already open, and it does not move a tunnel that is already on the wrong WAN. Check the tunnel's Source first, as described above. If two tunnels you built by hand have the same server address and the WAN pin of one blocks, it blocks the other's traffic to that server too, even while the other is log only. The dialog then says so.</p>
+    <p>While a rule is log only, the tunnel's row shows <code>pins-log-only</code> or <code>nat-only-log-only</code>. Turning Enabled on does not cut connections that are already open, and it does not move a tunnel that is already on the wrong WAN. Check the tunnel's Source first, as described above.</p>
 
     <h3 id="routed-without-nat">A tunnel that routes without NAT</h3>
     <p>Some tunnels are meant to carry your networks' own addresses, because the other end routes them back to you. The rule for only NATed traffic would block all of it. When that rule is about to block on a tunnel that has no outbound NAT, Adopt, Rebind and Firewall rules warn you first. Adopt says:</p>
     <div class="callout">
-      <p>This tunnel has no outbound NAT, so this rule would block everything sent into it from your networks. If that traffic is meant to be routed without NAT, turn Create off. To check first, turn Enabled off.</p>
+      <p>This tunnel has no outbound NAT, so the rule Only NATed traffic into tunnels would block everything sent into it from your networks. If that traffic is meant to be routed without NAT, turn Create off for that rule. To check first, turn Enabled off.</p>
     </div>
     <p>For such a tunnel, turn Create off for <strong>Only NATed traffic into tunnels</strong>. WAN pins can stay on, since they concern only the tunnel's own traffic to its server. The row keeps showing <code>nat-missing</code> if the tunnel has a gateway. That is expected here: the finding only says what core loads, and it changes nothing.</p>
     <p>The warning looks for any outbound NAT on the tunnel. If some networks are translated and others are not, it does not appear, and the rule still blocks the ones that are not. The log-only review shows them.</p>
     <p>Two places do not always warn you first:</p>
     <ul>
       <li><strong>Create</strong> asks before it saves only when you choose neither a template nor NAT sources. In other cases, such as a template without outbound NAT or a mode that does not load the rules, it creates the tunnel and says so in the result.</li>
-      <li><strong>Settings</strong> never warns. Turning on the option, or Enabled under it, starts the block on every tunnel whose own boxes are on. Look for <code>nat-missing</code> in the list first, and for <code>wan-unavailable</code> before you do the same for WAN pins.</li>
+      <li><strong>Settings</strong> never warns. Turning on the option, or its Enabled box, starts the block on every tunnel whose own boxes are on. Look for <code>nat-missing</code> in the list first, and for <code>wan-unavailable</code> before you do the same for WAN pins.</li>
     </ul>
 
     <h3 id="write-your-own">Writing the rules yourself</h3>
     <p>Write your own rule on <strong>Firewall: Rules</strong>, as described under <em>By hand</em> for <a href="#wan-pins">WAN pins</a> and <a href="#nat-only">Only NATed traffic into tunnels</a>. Then turn Create off for that rule on the tunnel's row. In this order there is no time without either.</p>
-    <p>The page then says <em>None: left to you</em>. It speaks only of the plugin's own rules. It does not know yours, so it neither checks them nor warns when they go out of date.</p>
+    <p>The page then says <em>None: left to you</em>, unless another tunnel's WAN pin blocks the same server address. It speaks only of the plugin's own rules. It does not know yours, so it neither checks them nor warns when they go out of date.</p>
     <p>To do this for every tunnel, turn the option itself off in Settings.</p>
 
     <h3 id="stop-managing">Backing out: Stop managing</h3>
@@ -266,7 +267,7 @@
 
     <h3 id="wan-pins">WAN pins</h3>
     <p><strong>What it writes.</strong> One rule for each WAN that tunnels are bound to, and each IP version, shared by the tunnels whose rule is to block: block, quick, logged, outbound, on every interface except that WAN, UDP to the endpoints of those tunnels. In pf terms, <code>block out log quick on ! &lt;WAN&gt; proto udp to { endpoints }</code>.</p>
-    <p><strong>Why.</strong> The endpoint route alone is not enough: a route to a disabled gateway is skipped, and when a WAN loses its address the kernel drops the route, so the handshake follows the default out of the other WAN. The reply received there sets WireGuard's source address, and core's generated <code>route-to</code> rules then hold the tunnel on the wrong WAN indefinitely. With the wrong WAN blocked no reply can arrive, and the tunnel returns by itself when its WAN does. When the plugin cannot tell which interface the bound WAN is, because its gateway was never saved or its interface is disabled or gone, the rule covers every interface rather than none: it fails closed, and while it blocks, the tunnel cannot connect to its server. The tunnel then shows <code>wan-unavailable</code>.</p>
+    <p><strong>Why.</strong> The endpoint route alone is not enough: a route to a disabled gateway is skipped, and when a WAN loses its address the kernel drops the route, so the handshake follows the default out of the other WAN. The reply received there sets WireGuard's source address, and core's generated <code>route-to</code> rules then hold the tunnel on the wrong WAN indefinitely. With the wrong WAN blocked no reply can arrive, and the tunnel returns by itself when its WAN does. When the plugin cannot tell which interface the bound WAN is, because its gateway was never saved or its interface is disabled or gone, the rule covers every interface rather than none: it fails closed, and while it blocks, the tunnel cannot open a new connection to its server. The tunnel then shows <code>wan-unavailable</code>.</p>
     <p><strong>What it cannot do.</strong> It keeps a tunnel from starting on a wrong WAN, or moving to one. It does not move or stop a tunnel that is already running on a wrong WAN when the rule starts to block. Such a tunnel has to be restarted once: <a href="#review-wan-pins">Testing WAN pins</a> says how to find and fix it.</p>
     <p><strong>By hand.</strong> One rule per WAN and IP version: Action <em>Block</em>, <em>Quick</em>, Interface the WAN with <em>Invert interface (rule)</em> checked (an advanced field), Direction <em>out</em>, Version <em>IPv4</em> or <em>IPv6</em>, Protocol <em>UDP</em>, Destination a host alias holding the endpoints of that WAN's tunnels, <em>Log</em> on. Update the alias whenever a tunnel gets a new config or moves to the other WAN.</p>
 
@@ -345,9 +346,9 @@
         <tr><td>IPv6 addresses and routes</td><td>Keeps each tunnel's IPv6 address, next-hop route and monitor route. Off: IPv6 through the tunnels breaks at the next tunnel restart or reboot.</td><td>On when any tunnel has IPv6</td></tr>
         <tr><td>Default-route guard</td><td>Removes a default route whose next hop belongs only to a tunnel or other non-default gateway, both families.</td><td>On if the router uses one or more WANs as route defaults</td></tr>
         <tr><td>WAN pins</td><td>Blocks UDP to each tunnel's endpoint on every interface but its bound WAN, so a tunnel cannot start on another WAN or move to one. One that is already on another WAN has to be <a href="#review-wan-pins">restarted</a>. Off, the plugin writes none of these rules, for any tunnel.</td><td>On</td></tr>
-        <tr><td>Enabled, under WAN pins</td><td>Off, the WAN pins are log only for every tunnel: they block nothing and log each new connection they would have blocked.</td><td>On, off while you <a href="#review-rules">review the rules</a></td></tr>
+        <tr><td>Enabled: WAN pins</td><td>Off, the WAN pins are log only for every tunnel: they block nothing and log each new connection they would have blocked.</td><td>On, off while you <a href="#review-rules">review the rules</a></td></tr>
         <tr><td>Only NATed traffic into tunnels</td><td>Blocks packets entering a tunnel from any address but that tunnel's own, i.e. traffic outbound NAT did not translate to it. Off, the plugin writes none of these rules, for any tunnel.</td><td>On</td></tr>
-        <tr><td>Enabled, under Only NATed traffic into tunnels</td><td>The same for these rules: off, they are log only for every tunnel.</td><td>On, off while you review the rules</td></tr>
+        <tr><td>Enabled: only NATed traffic</td><td>The same for these rules: off, they are log only for every tunnel.</td><td>On, off while you review the rules</td></tr>
         <tr><td>MSS clamp</td><td>Clamps TCP MSS to each tunnel's MTU, both directions.</td><td>On</td></tr>
       </tbody>
     </table>
@@ -384,14 +385,14 @@
         <tr><td><code>ambiguous-gateway</code> <span class="tag block">blocking</span></td><td>More than one gateway per family on the tunnel interface.</td></tr>
         <tr><td><code>unbound</code></td><td>No <code>/32</code> or <code>/128</code> route to the endpoint, so no WAN to pin it to, and neither of the plugin's block rules. Rebind.</td></tr>
         <tr><td><code>stale-route</code></td><td>A route still points at a previous endpoint. Rebind offers to delete it with its kernel route.</td></tr>
-        <tr><td><code>wan-unavailable</code></td><td>The plugin cannot use the WAN that the tunnel's route names. Its gateway was never saved or is disabled, its interface is disabled or gone, or it cannot carry the server's IPv6 address. While WAN pins block, they block the tunnel's connection to its server on every interface. If only the gateway is disabled, and its interface is not, they block it on every interface but that WAN's, and the tunnel stops if the connection leaves by another one. <a href="#saved-gateway">Save the gateway</a>, or enable it and its interface.</td></tr>
+        <tr><td><code>wan-unavailable</code></td><td>The plugin cannot use the WAN that the tunnel's route names. Its gateway was never saved or is disabled, its interface is disabled or gone, or it cannot carry the server's IPv6 address. While WAN pins block, they block each new connection of the tunnel to its server, on every interface, so the tunnel stops at the next one. If only the gateway is disabled, and its interface is not, they block on every interface but that WAN's, and the tunnel stops when a new connection leaves by another one. <a href="#saved-gateway">Save the gateway</a>, or enable it and its interface.</td></tr>
         <tr><td><code>ipv6-incomplete</code></td><td>An IPv6 tunnel address without an IPv6 gateway, or the reverse.</td></tr>
         <tr><td><code>mtu-override</code></td><td>The interface sets its own MTU, which wins over the instance MTU. While it is set, an Edit or Apply that would only reread WireGuard's file restarts the tunnel instead.</td></tr>
         <tr><td><code>mtu-too-small</code></td><td>The MTU is too small to clamp TCP MSS; at least 1280.</td></tr>
         <tr><td><code>legacy-mss</code></td><td>An MSS is set by hand on the tunnel interface; the plugin's clamp replaces it.</td></tr>
         <tr><td><code>nat-missing</code></td><td>No outbound NAT that core loads covers the tunnel's interface, for an IP version it has a gateway for. The NAT-only rule, while it blocks, drops everything your networks send into the tunnel with that version. The finding says whether rules are missing, the outbound NAT mode does not load them, or a <em>do not NAT</em> rule comes first. See <a href="#outbound-nat">Outbound NAT</a>.</td></tr>
-        <tr><td><code>pins-log-only</code></td><td>The plugin's WAN pin rule for this tunnel logs and does not block. The finding says whether Enabled is off for this tunnel, in Settings, or both. Turn it on under Firewall rules on the row, or in Settings, when you have <a href="#review-rules">reviewed the rule</a>.</td></tr>
-        <tr><td><code>nat-only-log-only</code></td><td>The same for the rule for only NATed traffic.</td></tr>
+        <tr><td><code>pins-log-only</code></td><td>The plugin's WAN pin rule for this tunnel is set to log only, not to block. The finding says whether Enabled is off for this tunnel, in Settings, or both. Turn it on under Firewall rules on the row, or turn on <em>Enabled: WAN pins</em> in Settings, when you have <a href="#review-rules">reviewed the rule</a>.</td></tr>
+        <tr><td><code>nat-only-log-only</code></td><td>The same for the rule for only NATed traffic. Its box in Settings is <em>Enabled: only NATed traffic</em>.</td></tr>
         <tr><td><code>monitor-shared</code></td><td>The monitor IP is also used by something else.</td></tr>
         <tr><td><code>ipv6-unmonitored</code></td><td>The IPv6 gateway has no monitor of its own, so an IPv6-only failure inside the tunnel goes unseen. Edit: set an IPv6 monitor.</td></tr>
         <tr><td><code>ipv6-monitor-config</code></td><td>The IPv6 monitor is set up in a way that can misread: core may route it, its thresholds are tighter than the IPv4 gateway's, or the plugin's IPv6 routes are switched off. Saving the monitor again in Edit repairs the first two.</td></tr>
