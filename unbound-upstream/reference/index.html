@@ -182,49 +182,56 @@
     <p>An ID opens the rule on Firewall &gt; Rules, alone and without its neighbours. While the rules block, the page also shows how many packets they have blocked. <em>counter not armed</em> means that the counting rule is not ready. It is filled again within a minute, and the other block rule works without it.</p>
 
     <h3 id="write-your-own">Writing the rules yourself</h3>
-    <p>If you prefer your own rules, one floating rule for each resolver is enough. It blocks everything that goes out to the resolver, except through the tunnels you name.</p>
-    <p>You need no pass rule, unless a rule of yours blocks outgoing DNS. The plugin's pass rules go away with Create off, so <a href="#write-your-pass">add one of your own</a> before that.</p>
-    <p><strong>Write your rules first</strong>, and turn off Create firewall rules after it. Then there is no moment without one.</p>
+    <p>If you prefer your own rules, you need two floating rules for each resolver, in this order:</p>
+    <ol>
+      <li><strong>A block rule</strong> for everything that goes out to the resolver, except through the tunnels you name. It stops what is new.</li>
+      <li><strong>A pass rule</strong> for DNS to the resolver. It ties an open connection to its tunnel. Without it, a connection that is open when the tunnel's route is lost goes on over the WAN, and the block rule does not see it.</li>
+    </ol>
+    <p><strong>Write and apply both rules first</strong>, and turn off Create firewall rules after that. A connection that is opened while there is no such pass rule, the plugin's or yours, is not tied to its tunnel.</p>
     <ol class="steps">
       <li><strong>Several tunnels with the same resolver:</strong> under <strong>Firewall &gt; Groups</strong>, add a group with the interfaces of these tunnels as its members, for example <code>dns_tunnels</code>, and apply. A rule with an inverted interface takes a single interface or group. With one tunnel you need no group.</li>
-      <li>Under <strong>Firewall &gt; Rules</strong>, add a rule. Turn on <strong>advanced mode</strong> at the top of the form, and fill it in as in the table. Leave every other field as it is.</li>
-      <li>Save, and check the row in the list before you apply. Its interface starts with <code>!</code>, and its destination is the resolver, not any.</li>
-      <li>The rule is in the group <em>Floating rules</em>, at its end. If a floating rule of yours above it passes outgoing traffic, move this one above that rule, because the first rule that matches decides. Then apply.</li>
+      <li>Under <strong>Firewall &gt; Rules</strong>, add the block rule, then the pass rule. Turn on <strong>advanced mode</strong> at the top of the form, and fill it in as in the table. Leave every other field as it is.</li>
+      <li>Check both rows in the list before you apply. The block rule's interface starts with <code>!</code>, the pass rule's is <code>*</code>, and the destination of both is the resolver, not any.</li>
+      <li>The rules are in the group <em>Floating rules</em>, at its end. If a floating rule of yours above them passes or blocks outgoing traffic, move both above that rule, because the first rule that matches decides. The block rule stays directly above the pass rule. Then apply.</li>
       <li>On the plugin's page, turn off <strong>Create firewall rules</strong> and select Apply. If the plugin's rules were blocking and dry run is off, the page asks first.</li>
     </ol>
     <div class="table-wrap">
     <table>
-      <thead><tr><th>Field</th><th>Value</th></tr></thead>
+      <thead><tr><th>Field</th><th>1. Block rule</th><th>2. Pass rule</th></tr></thead>
       <tbody>
-        <tr><td>Enabled</td><td>On</td></tr>
-        <tr><td>Description</td><td>For example <code>VPN resolver only through its tunnels</code></td></tr>
-        <tr><td>Invert interface (rule)</td><td><strong>On.</strong> Only shown in advanced mode. Not the field <em>Invert interface (origin)</em> below it.</td></tr>
-        <tr><td>Interface (rule)</td><td>The tunnel's interface, or the group of step 1</td></tr>
-        <tr><td>Quick</td><td>On</td></tr>
-        <tr><td>Action</td><td>Block</td></tr>
-        <tr><td>Direction</td><td><strong>Out</strong></td></tr>
-        <tr><td>Version</td><td>The resolver's: IPv4 for <code>10.2.0.1</code></td></tr>
-        <tr><td>Protocol</td><td>any</td></tr>
-        <tr><td>Source</td><td>any</td></tr>
-        <tr><td>Destination</td><td>The resolver, for example <code>10.2.0.1</code></td></tr>
-        <tr><td>Log</td><td>On</td></tr>
+        <tr><td>Enabled</td><td>On</td><td>On</td></tr>
+        <tr><td>Description</td><td>For example <code>VPN resolver only through its tunnels</code></td><td>For example <code>DNS to the VPN resolver</code></td></tr>
+        <tr><td>Invert interface (rule)</td><td><strong>On</strong></td><td>Off</td></tr>
+        <tr><td>Interface (rule)</td><td>The tunnel's interface, or the group of step 1</td><td><strong>Leave it empty</strong></td></tr>
+        <tr><td>Quick</td><td>On</td><td>On</td></tr>
+        <tr><td>Action</td><td>Block</td><td>Pass</td></tr>
+        <tr><td>Direction</td><td><strong>Out</strong></td><td><strong>Out</strong></td></tr>
+        <tr><td>Version</td><td>The resolver's: IPv4 for <code>10.2.0.1</code></td><td>The same</td></tr>
+        <tr><td>Protocol</td><td>any</td><td>TCP/UDP</td></tr>
+        <tr><td>Source</td><td>any</td><td>any</td></tr>
+        <tr><td>Destination</td><td>The resolver, for example <code>10.2.0.1</code></td><td>The same</td></tr>
+        <tr><td>Destination Port</td><td></td><td>53</td></tr>
+        <tr><td>Log</td><td>On</td><td>Off</td></tr>
+        <tr><td>State policy</td><td>default</td><td><strong>Bind states to interface</strong></td></tr>
       </tbody>
     </table>
     </div>
-    <p>In the firewall's own words, the rule is:</p>
-<pre><code>block drop out log quick on ! dns_tunnels inet from any to 10.2.0.1</code></pre>
-    <p id="write-your-pass"><strong>The pass rule, only if a rule of yours blocks outgoing DNS:</strong> Action Pass, Quick on, Direction Out, Interface (rule) empty, Version as above, Protocol TCP/UDP, Destination the resolver, Destination Port 53. Its place is directly below the block rule above, and above your own rule that blocks DNS.</p>
     <ul>
-      <li>The order matters. The block rule has to come first, as it stops what would leave outside the tunnels.</li>
-      <li>Leave the interface empty. OPNsense puts a rule for one interface or one group after all floating rules, where it would be too late.</li>
+      <li><strong>Only in advanced mode:</strong> Invert interface (rule) and State policy. <em>Invert interface (origin)</em> is another field.</li>
+      <li><strong>The block rule comes first.</strong> The other way round, the pass rule would let DNS to the resolver out of the WAN.</li>
+      <li><strong>The pass rule has no interface.</strong> OPNsense puts a rule for one interface or one group after all floating rules, where a floating rule of yours could decide before it.</li>
     </ul>
+    <p>In the firewall's own words, the rules are:</p>
+<pre><code>block drop out log quick on ! dns_tunnels inet from any to 10.2.0.1
+pass out quick inet proto tcp from any to 10.2.0.1 port = domain flags S/SA keep state (if-bound)
+pass out quick inet proto udp from any to 10.2.0.1 port = domain keep state (if-bound)</code></pre>
     <p>From then on the rules are yours to keep up to date:</p>
     <ul>
-      <li><strong>A new tunnel:</strong> add its interface to the group. If you have no group yet, make one as in step 1 and choose it in the rule. Until you do, the rule blocks DNS through that tunnel. It opens nothing.</li>
-      <li><strong>A new resolver address:</strong> change the destination, or add a rule for it.</li>
-      <li><strong>Tunnels with different resolvers:</strong> one rule for each resolver, with the tunnels that use it.</li>
+      <li><strong>A new tunnel:</strong> add its interface to the group. If you have no group yet, make one as in step 1 and choose it in the block rule. Until you do, the rule blocks DNS through that tunnel. It opens nothing.</li>
+      <li><strong>A new resolver address:</strong> change the destination of both rules, or add two rules for it.</li>
+      <li><strong>Tunnels with different resolvers:</strong> two rules for each resolver. The block rule names the tunnels that use it.</li>
     </ul>
-    <p>The main difference to the plugin's rules: through the tunnels, yours lets everything reach the resolver, such as a ping. The plugin's let only DNS through.</p>
+    <p>What is still different: your rules do not stop anything else that goes to the resolver through its tunnels, such as a ping. The plugin's let only DNS from the tunnel's own address through.</p>
 
     <h2 id="refused">When the tunnel is refused</h2>
     <p>The plugin checks your setup every minute. If something would break the tunnel's DNS, it does not use the tunnel, and the page shows a line <em>Tunnel mode refused:</em> with the reason. Unbound is then on the fallback.</p>

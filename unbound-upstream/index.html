@@ -123,7 +123,7 @@
     </table>
     </div>
     <p>The plugin uses the tunnel in all three cases. It asks first when you are about to use the tunnel without rules of its own that block.</p>
-    <p><strong>By hand.</strong> One floating rule for each resolver is usually enough: block everything that goes out to the resolver, except through its tunnels. See <a href="reference/#write-your-own">Writing the rules yourself</a>.</p>
+    <p><strong>By hand.</strong> Two floating rules for each resolver: one blocks what goes out to it outside its tunnels, and one ties open connections to their tunnel. See <a href="reference/#write-your-own">Writing the rules yourself</a>.</p>
 
     <h2 id="fail-closed">Failing closed</h2>
     <p>By default the fallback keeps everyone resolving. Instead, you can have clients refused while no tunnel is usable. They then get <code>REFUSED</code> for internet names, never an answer from outside the tunnels:</p>
