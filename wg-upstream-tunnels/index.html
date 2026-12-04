@@ -32,8 +32,19 @@
       <li><a href="after-setup/">After tunnel setup</a></li>
       <li><a href="#edit">Edit and server swap</a></li>
       <li><a href="#other-actions">Rebind, Adopt, Stop managing, Remove</a></li>
-      <li><a href="#adopting-existing-tunnels">Adopting existing tunnels</a></li>
-      <li><a href="#enforcement">What it enforces</a></li>
+      <li><a href="#adopting-existing-tunnels">Adopting existing tunnels</a>
+        <ol>
+          <li><a href="#review-rules">Reviewing the rules before they block</a></li>
+          <li><a href="#write-your-own">Writing the rules yourself</a></li>
+          <li><a href="#stop-managing">Backing out: Stop managing</a></li>
+        </ol>
+      </li>
+      <li><a href="#enforcement">What it enforces</a>
+        <ol>
+          <li><a href="#wan-pins">WAN pins</a></li>
+          <li><a href="#nat-only">Only NATed traffic into tunnels</a></li>
+        </ol>
+      </li>
       <li><a href="#outbound-nat">Outbound NAT</a></li>
       <li><a href="#default-route">Default-route exclusion</a></li>
       <li><a href="#mtu">MTU and the MSS clamp</a></li>
@@ -43,7 +54,6 @@
       <li><a href="#design">Design principles</a></li>
       <li><a href="#traps">Core traps it works around</a></li>
       <li><a href="#cli">Command line</a></li>
-      <li><a href="#limits">Limits</a></li>
     </ol>
   </aside>
 
@@ -60,7 +70,8 @@
 
     <h2 id="why">Why this plugin</h2>
     <p><strong>A blueprint with guardrails.</strong> The blueprint builds the whole tunnel from your provider's file, every piece in the right order. The guardrails stop it from connecting over another WAN or becoming the default route, and tell you when someone changes a piece by hand.</p>
-    <p>Running a VPN provider as an <em>upstream</em>, a gateway that selected LANs are policy-routed through while the firewall itself keeps using its native WANs, is a well-trodden OPNsense setup. It is also one of the most fiddly: each tunnel is eight separate objects on eight core pages, applied in an order core does not enforce. Most of the ways it goes wrong are silent. Traffic keeps flowing, every status page reads green, and it is flowing somewhere you did not intend.</p>
+    <p>Running a VPN provider as an <em>upstream</em>, a gateway that selected LANs are policy-routed through while the firewall itself keeps using its native WANs, is a well-trodden OPNsense setup. It is also one of the most fiddly: each tunnel is eight separate objects on eight core pages, applied in an order core does not enforce.</p>
+    <p>Most of the ways it goes wrong are silent. Traffic keeps flowing, every status page reads green, and it is flowing somewhere you did not intend.</p>
     <div class="cards">
       <div class="card"><h3>Wrong WAN, silently</h3><p>A handshake sent before the endpoint route exists leaves by the default WAN, and WireGuard keeps that source address for good.</p></div>
       <div class="card"><h3>A tunnel as the default route</h3><p>When a WAN's gateway goes down, core's election can pick a tunnel as the default, sending the firewall's own traffic into the VPN.</p></div>
@@ -77,15 +88,22 @@
       <li><strong>Core is the source of truth.</strong> The plugin stores only its switches, which instances it manages, the Create and Enabled boxes of each, and which gateways its health mirror holds down. It reads everything else from core's configuration on every use, so you can always edit a tunnel on the core pages, and the plugin follows.</li>
       <li><strong>Firewall rules, at every filter reload.</strong> The <a href="#enforcement">block rules</a> and the <a href="#mtu">MSS clamp</a> are derived from the managed tunnels and handed to core each time it loads the firewall rules, at boot too. None is stored as a rule in config, so a restored backup or a changed tunnel never leaves a stale copy behind.</li>
       <li><strong>If the rules cannot be built.</strong> The firewall keeps the pins and the MSS clamp it last put in place, also after a reboot, and the tunnel shows <code>render-fallback</code> until a reload succeeds. A rule that only logs stays log only.</li>
-      <li><strong>Repairs, once a minute and when core changes something.</strong> At boot, after every routing reconfigure, on a new WAN address, after a configuration change and once a minute, the plugin puts back the tunnels' IPv6 addresses and routes and removes a <a href="#default-route">default route through a tunnel</a>. When the rules in pf are not the ones the tunnels need now, it asks for a filter reload. That is how a change on one of core's pages takes effect without an Apply here.</li>
+      <li><strong>Repairs, once a minute and when core changes something.</strong> At boot, after every routing reconfigure, on a new WAN address, after a configuration change and once a minute, the plugin:
+        <ul>
+          <li>puts back the tunnels' IPv6 addresses and routes;</li>
+          <li>removes a <a href="#default-route">default route through a tunnel</a>;</li>
+          <li>asks for a filter reload when the rules in pf are not the ones the tunnels need now. That is how a change on one of core's pages takes effect without an Apply here.</li>
+        </ul>
+      </li>
       <li><strong>Gateway health, four times a minute.</strong> The <a href="#health">health mirror</a> reads core's gateway status and sets or clears <em>Force down</em> on the tunnels' gateways. It is the only part that changes the configuration without being asked.</li>
       <li><strong>What it keeps on disk.</strong> The last rules and what it has added are in <code>/var/db/wgclienttunnels</code> and <code>/var/run/wgclienttunnels</code>. It logs to core's WireGuard log.</li>
       <li><strong>Turned off.</strong> With <em>Enable</em> off, the rules and the clamp go, and so do the tunnels' IPv6 addresses and routes that the plugin added. Nothing is watched or repaired any more. A gateway that the health mirror holds down at that moment stays down: untick <em>Force down</em> on System &gt; Gateways if you want to use it. The tunnels themselves keep running, since they are core configuration.</li>
-      <li><strong>Removed.</strong> Uninstalling also releases the gateways it holds and deletes what it kept on disk. Its rules leave pf at the next filter reload. An upgrade keeps everything.</li>
+      <li><strong>Removed.</strong> Uninstalling also releases the gateways it holds and deletes what it kept on disk. An IPv6 gateway stays forced down when the plugin cannot tell that its IPv4 tunnel is healthy, and the WireGuard log names it. The rules leave pf at the next filter reload. An upgrade keeps everything.</li>
     </ul>
 
     <h2 id="look-first">Look before it acts</h2>
-    <p>The plugin's two block rules can start as log only: they block nothing and log each new connection they would have blocked. Only these two rules have that. The MSS clamp, the health mirror, the IPv6 routes and the default-route guard act as soon as they are on, so start with <strong>WAN pins</strong> and <strong>Only NATed traffic into tunnels</strong>, and add the others once you have read <a href="#settings">what they do</a>. A tunnel that you create with IPv6 needs the IPv6 routes and the health mirror from the start: until then its IPv6 gateway stays down.</p>
+    <p>The plugin's two block rules can start as log only: they block nothing and log each new connection they would have blocked. So start with their options, <strong>WAN pins</strong> and <strong>Only NATed traffic into tunnels</strong>.</p>
+    <p>The MSS clamp, the health mirror, the IPv6 routes and the default-route guard act as soon as they are on. Add them once you have read <a href="#settings">what they do</a>. A tunnel that you create with IPv6 needs the IPv6 routes and the health mirror from the start: until then its IPv6 gateway stays down.</p>
     <ol class="steps">
       <li><strong>Turn it on.</strong> Under <a href="#settings">Settings</a>, turn on Enable and these two options, and select Apply. A tunnel that is already in the list gets the rules now: turn off Enabled under Firewall rules on its row first.</li>
       <li><strong>Add one tunnel, log only.</strong> <a href="#adopting-existing-tunnels">Adopt</a> or <a href="#create">create</a> it with both Enabled boxes off.</li>
@@ -115,15 +133,34 @@
     <p>Install it from the signed LegoTypes repository: see <a href="../install/">Install</a>. The plugin is not in the official OPNsense repository. Source: <a href="https://github.com/LegoTypes/plugins/tree/main/net/wg-client-tunnels">LegoTypes/plugins, <code>net/wg-client-tunnels</code></a>. The package is <code>os-wg-client-tunnels</code>; its page URL, configd actions and namespace keep the <code>wgclienttunnels</code> name. It needs OPNsense 26.7.10 or later, with core's built-in WireGuard. What changed in each version: <a href="https://github.com/LegoTypes/plugins/blob/main/net/wg-client-tunnels/pkg-descr">Changelog</a>. What is proven before a release, and how to run the tests: <a href="https://github.com/LegoTypes/plugins/blob/main/net/wg-client-tunnels/TESTING.md">Testing</a>.</p>
 
     <h2 id="configuration">Configuration</h2>
-    <p>Everything is on one page under <strong>VPN &gt; WireGuard &gt; Upstream tunnels</strong>: a settings pane, each switch with core's help (its info icon, or full help) and, for WAN pins and Only NATed traffic into tunnels, links to this page, then the tunnel list. The list is a standard OPNsense grid with one row per managed tunnel: its device and interface, endpoint, bound WAN, MTU and MSS clamp, IPv4 and IPv6 gateways with live status (drawn as on core's gateway page), monitor IPs, outbound NAT sources, gateway groups and findings. Every name links to the core page that owns it, and a gateway link opens that gateway's own edit dialog. The buttons at the end of a row are Edit, Firewall rules, Stop managing and Remove, with Rebind and Apply on the rows that need them. A second list holds the WireGuard instances the plugin does not manage, each with Adopt.</p>
+    <p>Everything is on one page, <strong>VPN &gt; WireGuard &gt; Upstream tunnels</strong>:</p>
+    <ul>
+      <li><strong>Settings.</strong> Each switch has core's help, behind its info icon or full help. WAN pins and Only NATed traffic into tunnels also link to this page.</li>
+      <li><strong>The tunnels the plugin manages</strong>, one row each: device and interface, endpoint, bound WAN, MTU and MSS clamp, gateways with live status, monitor IPs, outbound NAT sources, gateway groups and findings.</li>
+      <li><strong>The WireGuard instances it does not manage</strong>, each with Adopt.</li>
+    </ul>
+    <p>Every name in the tunnel list links to the core page that owns it, and a gateway's link opens that gateway's own edit dialog. Rebind and Apply are only on the rows that need them.</p>
     <figure class="shot">
       <a href="images/tunnel-list.png"><img src="images/tunnel-list.png" width="3558" height="1946" loading="lazy" alt="The Upstream tunnels list: four managed tunnels, two on each WAN, with endpoint, bound WAN, MTU and MSS clamp, IPv4 and IPv6 gateways up, monitors, outbound NAT sources, gateway groups, no findings, and the buttons Edit, Firewall rules, Stop managing and Remove on each row"></a>
       <figcaption>The tunnel list: four tunnels, two bound to each WAN, every IPv4 and IPv6 gateway up and no findings. The buttons at the end of each row are, from the left, Edit, Firewall rules, Stop managing and Remove. From a live firewall, with names and addresses replaced by illustrative ones; the monitor IPs are real public resolvers. Select the image for full size.</figcaption>
     </figure>
 
     <h2 id="create">Create</h2>
-    <p>Paste or load the provider's wg-quick file, the <code>.conf</code> every provider offers for download. Only five values are read from it: <code>PrivateKey</code> and <code>Address</code> from <code>[Interface]</code>, <code>PublicKey</code>, <code>PresharedKey</code> and <code>Endpoint</code> from its single <code>[Peer]</code>. DNS, MTU, AllowedIPs, keepalive and hook lines are ignored. The file is read in your browser and sent in the request itself; the private key never reaches a command line, configd or a log.</p>
-    <p>Give it a name and, optionally, a Peer label: the WireGuard peer's name, for the server the config connects to. Load file fills it from the file's name (without <code>.conf</code>, anything but letters, digits, <code>.</code>, <code>_</code> and <code>-</code> becoming <code>-</code>, at most 64 characters); left empty, the peer takes the tunnel's name. Then the WAN it should leave by, whose gateway has to be <a href="#saved-gateway">saved</a> once, and a monitor IP (an address nothing else uses; dpinger routes it through the tunnel) and, with IPv6, an IPv6 monitor IP (also an address nothing else uses; the plugin routes it through the tunnel). Pick an IPv6 monitor that answers ping through that tunnel: an address can answer from one exit server and not another, and one that never answers keeps the IPv6 gateway down. Optionally choose a template tunnel, whose gateway thresholds and outbound NAT rules are copied, or pick NAT sources. Create then builds, in one save:</p>
+    <p>Paste or load the provider's wg-quick file, the <code>.conf</code> that most providers offer for download. If yours issues keys only through an API, generate such a file first. The file needs:</p>
+    <ul>
+      <li>one <code>[Peer]</code> section, and exactly one IPv4 address in <code>Address</code>;</li>
+      <li>an <code>Endpoint</code> with an IPv4 or a global IPv6 address, not a hostname, which could change its address behind the WAN pin. An IPv6 endpoint leaves by the WAN's IPv6 gateway, and a 6rd or 6to4 WAN cannot carry it.</li>
+    </ul>
+    <p>Only five values are read: <code>PrivateKey</code> and <code>Address</code> from <code>[Interface]</code>, <code>PublicKey</code>, <code>PresharedKey</code> and <code>Endpoint</code> from <code>[Peer]</code>. DNS, MTU, AllowedIPs, keepalive and hook lines are ignored. The private key never reaches a command line, configd or a log.</p>
+    <p>Then fill in:</p>
+    <ul>
+      <li><strong>Name</strong>, for <a href="#naming">its use on your firewall</a>.</li>
+      <li><strong>Peer label</strong>, optional: the WireGuard peer's name, for the server the config connects to. Load file fills it from the file's name without <code>.conf</code>. Anything but letters, digits, <code>.</code>, <code>_</code> and <code>-</code> becomes <code>-</code>, and it has at most 64 characters. Left empty, the peer takes the tunnel's name.</li>
+      <li><strong>The WAN</strong> it should leave by. Its gateway has to be <a href="#saved-gateway">saved</a> once.</li>
+      <li><strong>Monitor IP</strong>, and with IPv6 an <strong>IPv6 monitor IP</strong>: addresses that nothing else uses, because they are routed through the tunnel. Pick an IPv6 monitor that answers ping through that tunnel. An address can answer from one exit server and not another, and one that never answers keeps the IPv6 gateway down.</li>
+      <li><strong>A template tunnel</strong>, whose gateway thresholds and outbound NAT rules are copied, or <strong>NAT sources</strong>. Both are optional.</li>
+    </ul>
+    <p>Create then builds, in one save:</p>
     <ul>
       <li>the WireGuard peer and instance;</li>
       <li>the interface assignment, enabled and locked;</li>
@@ -133,10 +170,18 @@
     </ul>
     <p>Create writes the outbound NAT rules but never changes the outbound NAT mode. While that is Automatic, core does not load them, and the result says so: see <a href="#outbound-nat">Outbound NAT</a>.</p>
     <p>Four boxes, all on by default, say what the plugin's two block rules do for the new tunnel: Create and Enabled for WAN pins, and Create and Enabled for only NATed traffic. <a href="#review-rules">Reviewing the rules before they block</a> explains them. Afterwards they are under Firewall rules on the tunnel's row.</p>
-    <p>Its apply runs in the order that works: template reload (writes <code>wgN.conf</code>), routes (the endpoint route exists <em>before</em> the first handshake), WireGuard, interface registration, routes again (gateways and dpinger on the new device), filter reload. The MTU is measured unless given: a don't-fragment ping bisection from the bound WAN's own address to the endpoint, minus WireGuard's overhead (60 bytes over IPv4, 80 over IPv6), kept within 1280–1420.</p>
+    <p>Its apply runs in the order that works: template reload (writes <code>wgN.conf</code>), routes (the endpoint route exists <em>before</em> the first handshake), WireGuard, interface registration, routes again (gateways and dpinger on the new device), filter reload.</p>
+    <p>The MTU is measured unless given: a don't-fragment ping bisection from the bound WAN's own address to the endpoint, minus WireGuard's overhead (60 bytes over IPv4, 80 over IPv6), kept within 1280–1420.</p>
     <h3 id="naming">Name it for its use on your firewall, not its endpoint</h3>
-    <p>Providers retire servers, and a slow or blocked exit is fixed by loading another server's config. A tunnel named for the server it started on then forces a choice: keep a name that is now wrong, or rename, which core makes expensive. The name is on the instance, both gateways (<code>NAME</code> and <code>NAME-ipv6</code>), the endpoint route's description (<code>wireguard - NAME</code>) and, without "-" and "_", the interface description; the WireGuard peer takes it too when Peer label is left empty. Core cannot rename a gateway, so a rename means taking both gateways out of every gateway group and rule that uses them, deleting them, adding them again under the new name and putting them back.</p>
-    <p>Name the tunnel for what it does on your firewall, which a new config does not change: its WAN and its position there. Name the peer for its server with Peer label, in Create and in Edit: Load file fills it from the config file's name, so a server swap renames the peer in the same save. Replacing the config is then Edit with the new file, and no gateway, group or rule needs renaming.</p>
+    <p>Providers retire servers, and a slow or blocked exit is fixed by loading another server's config. A tunnel named for its first server then has a wrong name, or needs a rename. The name is in many places:</p>
+    <ul>
+      <li>the instance, and the WireGuard peer when Peer label is left empty;</li>
+      <li>both gateways, <code>NAME</code> and <code>NAME-ipv6</code>;</li>
+      <li>the endpoint route's description, <code>wireguard - NAME</code>;</li>
+      <li>the interface description, without "-" and "_".</li>
+    </ul>
+    <p>Core cannot rename a gateway. You would take both gateways out of every gateway group and rule that uses them, delete them, add them again under the new name and put them back.</p>
+    <p>So name the tunnel for its WAN and its position there, which a new config does not change. Name the peer for its server, with Peer label. Load file fills that from the config file's name, also in Edit, so a server swap renames the peer in the same save, and no gateway, group or rule needs renaming.</p>
     <p>For two WANs with two tunnels on each:</p>
     <div class="table-wrap">
     <table>
@@ -152,7 +197,7 @@
     <p>Illustrative names.</p>
     <p>Conventions, by instance number N (device <code>wgN</code>): listen port <code>51820+N</code>, far gateway <code>10.2.0.(3+N)</code>, IPv6 next hop <code>fd00::N:2</code>, and with unique addressing the tunnel address <code>fd00::N:1/128</code>. Unique addressing exists because providers often hand every key the same IPv6 address and FreeBSD refuses a duplicate address on two interfaces.</p>
 
-    <p>A new tunnel carries nothing until a rule sends traffic to it: see <a href="after-setup/">After tunnel setup</a> for groups, policy rules, failing closed, kill states and DNS.</p>
+    <p>A new tunnel carries nothing until a rule sends traffic to it. Add its gateways to your gateway groups on core's page, which <em>Tunnel references</em> in the dialog links to. <a href="after-setup/">After tunnel setup</a> covers groups, policy rules, failing closed, kill states and DNS.</p>
 
     <h2 id="edit">Edit and server swap</h2>
     <p>Edit opens the same dialog, prefilled. The tunnel's identity (name, instance number, device, interface, gateway names) never changes, so gateway groups and rules that name it keep working. What it edits:</p>
@@ -162,11 +207,18 @@
       <li><strong>Bound WAN</strong>: the endpoint route changes gateway and the tunnel restarts so it handshakes via the new WAN.</li>
       <li><strong>Monitor IPs</strong>, IPv4 and IPv6, including removal of the old monitor's host route.</li>
       <li><strong>IPv6 on or off</strong>. Off removes the IPv6 gateway (refused while a group or rule uses it), address, allowed IPs and NAT; on needs a replacement config that assigns an IPv6 address.</li>
-      <li><strong>Server swap</strong>: load a new config, and Measure if the new server may sit on a different path. Keys, endpoint, route and addresses move together, and the tunnel restarts on the new path; new keys for the same server change no route at all. Load file also sets Peer label from the new file's name, so the peer is renamed for the new server in the same save; change or clear the label before Save to keep another name (see <a href="#naming">Name it for its use on your firewall</a>).</li>
+      <li><strong>Server swap</strong>: load a new config, and Measure if the new server may sit on a different path. Keys, endpoint, route and addresses move together, and the tunnel restarts on the new path. New keys for the same server change no route. Load file also fills Peer label from the new file's name. Change or clear it before Save to keep another name.</li>
       <li><strong>Peer label</strong>, the WireGuard peer's name. Changed on its own, WireGuard rereads the tunnel's file without the restart a server swap makes; left empty, the name stays as it is.</li>
     </ul>
-    <p>Only the differences are written, and only changed values are judged, so an odd but unchanged value never blocks another edit. The apply follows the change: NAT alone reloads the filter without touching routing; a new peer label, with or without NAT, has WireGuard reread this tunnel's file and reloads the filter, with no restart; a monitor change rereads the file too and reconfigures routes; an MTU, WAN, IPv6 or server change runs Create's apply and then restarts the tunnel. The lighter applies touch this tunnel's WireGuard instance only. On a tunnel whose interface MTU overrides a set instance MTU (<code>mtu-override</code>), the applies that only reread WireGuard's file run as the tunnel apply instead: the reread alone would put the instance MTU on the device while the MSS clamp follows the interface's.</p>
-    <p>If an apply does not complete, the tunnel shows <code>apply-pending</code> and the record remembers which apply it still needs. The row's Apply button runs that apply (Create's own reruns as the tunnel apply, restart included, and an interface MTU override raises the lighter ones to it), and an Edit made meanwhile runs it too when it is the stronger one. Only a complete apply of at least that kind, started against that record, clears it.</p>
+    <p>Only the differences are written, and only changed values are judged, so an odd but unchanged value never blocks another edit. The apply follows the change:</p>
+    <ul>
+      <li><strong>NAT alone</strong>: the filter reloads, and routing is not touched.</li>
+      <li><strong>Peer label</strong>, with or without NAT: WireGuard rereads this tunnel's file and the filter reloads, with no restart.</li>
+      <li><strong>Monitor</strong>: the same reread, and routes are reconfigured.</li>
+      <li><strong>MTU, WAN, IPv6 or server</strong>: Create's apply, and then the tunnel restarts.</li>
+    </ul>
+    <p>The lighter applies touch this tunnel's WireGuard instance only. On a tunnel whose interface MTU overrides a set instance MTU (<code>mtu-override</code>), the two that reread the file restart the tunnel instead. The reread alone would put the instance MTU on the device while the MSS clamp follows the interface's.</p>
+    <p>If an apply does not complete, the tunnel shows <code>apply-pending</code>, and the plugin remembers which apply it still needs. Apply on the row runs that one. After a Create, and for a reread with <code>mtu-override</code>, it restarts the tunnel. An Edit made meanwhile runs the pending apply if that is the stronger one. Only a complete apply of at least that kind clears the finding.</p>
 
     <h2 id="other-actions">Rebind, Adopt, Stop managing, Remove</h2>
     <p><strong>Rebind</strong> ties a tunnel to a WAN. Use it when the row shows <code>unbound</code>: you have just adopted the tunnel, or its endpoint was changed on the core pages. Rebind:</p>
@@ -198,7 +250,12 @@
       <li>at most one gateway per IP version on that interface. The health mirror has nothing to mark down on a tunnel without a gateway;</li>
       <li>a WAN to leave by whose own gateway is saved, as described next.</li>
     </ul>
-    <p id="saved-gateway"><strong>Save the WAN's gateway once.</strong> On a WAN that gets its address from the provider, by DHCP for example, core makes the gateway by itself. It is listed on System: Gateways: Configuration, but core does not store it until someone saves it there. The plugin works with stored gateways only. Until then the WAN is missing from its lists, which say <em>(no saved IPv4 gateway: …)</em> or <em>(no saved IPv6 gateway: …)</em> when there is none at all, and a route you made through that gateway shows <code>wan-unavailable</code>. To store it, open the gateway on that page, select Save, then Apply. For a tunnel whose server has an IPv6 address, do this with the WAN's IPv6 gateway. Core leaves <em>Disable Gateway Monitoring</em> ticked on such a gateway, so the plugin cannot see that WAN fail: clear it and give the gateway a <em>Monitor IP</em>.</p>
+    <p id="saved-gateway"><strong>Save the WAN's gateway once.</strong> The plugin works with stored gateways only. On a WAN that gets its address from the provider, by DHCP for example, core makes the gateway by itself and does not store it until someone saves it. Until then:</p>
+    <ul>
+      <li>the WAN is missing from the plugin's lists, which say <em>(no saved IPv4 gateway: …)</em> or <em>(no saved IPv6 gateway: …)</em> when there is none at all;</li>
+      <li>a route you made through that gateway shows <code>wan-unavailable</code>.</li>
+    </ul>
+    <p>To store it, open the gateway on System: Gateways: Configuration, select Save, then Apply. For a tunnel whose server has an IPv6 address, do this with the WAN's IPv6 gateway. Core leaves <em>Disable Gateway Monitoring</em> ticked on such a gateway, so the plugin cannot see that WAN fail: clear it and give the gateway a <em>Monitor IP</em>.</p>
     <p>The plugin also adopts a tunnel that does not meet these yet, and then says what is missing. Leave these unmanaged: site-to-site tunnels, servers that remote clients connect to, and instances with several peers. The plugin is not made for them.</p>
 
     <h3 id="adopt-steps">The steps in order</h3>
@@ -209,7 +266,13 @@
       <li><strong>Fix what keeps the plugin from managing it.</strong> These are the <span class="tag block">blocking</span> entries under <a href="#findings">Findings</a>. A tunnel with several peers or a hostname as its server address has no Rebind until that is fixed.</li>
       <li><strong>Rebind, if the row shows <code>unbound</code>.</strong> Choose the WAN the tunnel should leave by. If it is not in the list, <a href="#saved-gateway">save its gateway</a> first. Its gateway and interface must also be enabled. Rebind adds the route and restarts the tunnel. The tunnel's block rules start with this route, and the preview names them.</li>
     </ol>
-    <p>Adopting changes nothing in the tunnel's own configuration. From then on the plugin does for the tunnel what is turned on under Settings: its two block rules, its MSS clamp, its IPv6 address and routes, and marking its gateways down with its WAN, the IPv6 one also while the IPv4 tunnel is unhealthy. On a tunnel that already has a route to a WAN, the block rules start with the next reload of the firewall rules, which the plugin asks for. With Enabled on, they block new connections from then on.</p>
+    <p>Adopting changes nothing in the tunnel's own configuration. From then on, as far as each is turned on under Settings, the plugin:</p>
+    <ul>
+      <li>writes its two block rules and its MSS clamp for the tunnel;</li>
+      <li>keeps the tunnel's IPv6 address and routes in place;</li>
+      <li>marks its gateways down while its WAN is down, and the IPv6 one also while the IPv4 tunnel is unhealthy.</li>
+    </ul>
+    <p>On a tunnel that already has a route to a WAN, the block rules start with the next reload of the firewall rules, which the plugin asks for. With Enabled on, they block new connections from then on.</p>
     <p id="adopt-warnings"><strong>The two warnings.</strong> Adopt, Firewall rules and Rebind warn you before you confirm, when a rule is about to block and the tunnel is not ready for it. Create says the same in its result, after the save.</p>
     <ul>
       <li><strong>The plugin cannot use the tunnel's WAN.</strong> The list shows <code>wan-unavailable</code>. What WAN pins would block depends on the reason:
@@ -302,19 +365,22 @@
     <p>The plugin writes the rules below at every filter reload. <a href="#how">How it works</a> says where they come from and what happens when a reload cannot build them.</p>
 
     <h3 id="plugin-rules">Two firewall rules, and how to write them yourself</h3>
-    <p>The WAN pins and the NAT-only block below are firewall rules that the plugin writes, and a plugin writing firewall rules is unusual. The OPNsense maintainers' guidance for plugins is that a plugin creates no rules of its own and documents the rules its users need. This plugin writes these two because they are derived from each tunnel and must follow it: the WAN pins name every tunnel's endpoint, which changes with each new config, and the plugin rewrites them at the next filter reload. A hand-made copy has to be kept up to date by you.</p>
-    <p>Both are block rules only: neither passes, redirects nor tags anything, and neither ever lets traffic through that would otherwise be blocked. Each has its own option under Settings, <strong>WAN pins</strong> and <strong>Only NATed traffic into tunnels</strong>. With an option off, the plugin writes no rule of that kind for any tunnel. For a single tunnel, turn Create off under Firewall rules on its row. Either way you can write the equivalent yourself on <strong>Firewall: Rules</strong>, as described under each. Place a hand-made rule above every rule that could pass the same traffic; the plugin puts its own ahead of all user rules.</p>
+    <p>A plugin that writes firewall rules is unusual. The OPNsense maintainers' guidance is that a plugin creates no rules of its own and documents the rules its users need. This plugin writes two, because they must follow each tunnel. The WAN pins name every tunnel's endpoint, which changes with each new config, and the plugin rewrites them at the next filter reload.</p>
+    <p>Both only block. Neither passes, redirects nor tags anything, so neither lets traffic through that would otherwise be blocked.</p>
+    <p>You can <a href="#write-your-own">write either one yourself</a>, and then keep it up to date. Place it above every rule that could pass the same traffic. The plugin puts its own ahead of all user rules.</p>
     <p>With Enabled off, in Settings or for one tunnel, a rule is log only. The plugin then writes a <code>match</code> rule with the same conditions, which blocks nothing and logs each new connection the block rule would have stopped. Each log-only rule belongs to one tunnel and has its own ID, so a log entry names its tunnel. See <a href="#review-rules">Reviewing the rules before they block</a>.</p>
 
     <h3 id="wan-pins">WAN pins</h3>
     <p><strong>What it writes.</strong> One rule for each WAN that tunnels are bound to, and each IP version, shared by the tunnels whose rule is to block: block, quick, logged, outbound, on every interface except that WAN, UDP to the endpoints of those tunnels. In pf terms, <code>block out log quick on ! &lt;WAN&gt; proto udp to { endpoints }</code>.</p>
-    <p><strong>Why.</strong> The endpoint route alone is not enough: a route to a disabled gateway is skipped, and when a WAN loses its address the kernel drops the route, so the handshake follows the default out of the other WAN. The reply received there sets WireGuard's source address, and core's generated <code>route-to</code> rules then hold the tunnel on the wrong WAN indefinitely. With the wrong WAN blocked no reply can arrive, and the tunnel returns by itself when its WAN does. When the plugin cannot tell which interface the bound WAN is, because its gateway was never saved or its interface is disabled or gone, the rule covers every interface rather than none: it fails closed, and while it blocks, the tunnel cannot open a new connection to its server. The tunnel then shows <code>wan-unavailable</code>.</p>
-    <p><strong>What it cannot do.</strong> It keeps a tunnel from starting on a wrong WAN, or moving to one. It does not move or stop a tunnel that is already running on a wrong WAN when the rule starts to block. Such a tunnel has to be restarted once: <a href="#review-wan-pins">Testing WAN pins</a> says how to find and fix it.</p>
+    <p><strong>Why.</strong> The endpoint route alone is not enough. A route to a disabled gateway is skipped, and when a WAN loses its address the kernel drops the route. The handshake then follows the default route out of the other WAN. The reply received there sets WireGuard's source address, and core's generated <code>route-to</code> rules hold the tunnel on the wrong WAN indefinitely. With the wrong WAN blocked no reply can arrive, and the tunnel returns by itself when its WAN does.</p>
+    <p><strong>When the WAN is not known.</strong> The plugin cannot tell which interface the bound WAN is when its gateway was never saved, or its interface is disabled or gone. The rule then covers every interface rather than none: it fails closed. While it blocks, the tunnel cannot open a new connection to its server, and it shows <code>wan-unavailable</code>.</p>
+    <p><strong>A tunnel that is already on a wrong WAN.</strong> The rule keeps a tunnel from starting on a wrong WAN, or moving to one. It does not move or stop one that already runs there when the rule starts to block. Restart such a tunnel once: <a href="#review-wan-pins">Testing WAN pins</a> says how to find and fix it.</p>
     <p><strong>By hand.</strong> One rule per WAN and IP version: Action <em>Block</em>, <em>Quick</em>, Interface the WAN with <em>Invert interface (rule)</em> checked (an advanced field), Direction <em>out</em>, Version <em>IPv4</em> or <em>IPv6</em>, Protocol <em>UDP</em>, Destination a host alias holding the endpoints of that WAN's tunnels, <em>Log</em> on. Update the alias whenever a tunnel gets a new config or moves to the other WAN.</p>
 
     <h3 id="nat-only">Only NATed traffic into tunnels</h3>
     <p><strong>What it writes.</strong> For each tunnel that is bound to a WAN and whose interface is enabled: block, quick, logged, outbound, on the tunnel's interface, IPv4 and IPv6, any protocol, from any source except the tunnel's own address. In pf terms, <code>block out log quick on &lt;tunnel&gt; from ! (&lt;tunnel&gt;)</code>, the tunnel's own address. It drops everything your networks send into a tunnel without outbound NAT: see <a href="#outbound-nat">Outbound NAT</a>.</p>
-    <p><strong>Why.</strong> Outbound NAT runs first, so only traffic translated to the tunnel's own address passes; a LAN or delegated IPv6 source that reaches a tunnel untranslated is dropped instead of being handed to the provider. The source is the tunnel's own address, not the firewall's (<code>self</code>): every tunnel's address belongs to the firewall, so <code>self</code> would let one tunnel's translated traffic out of another, and a provider that learns the client address from traffic would then send that tunnel's replies to the wrong address.</p>
+    <p><strong>Why.</strong> Outbound NAT runs first, so only traffic translated to the tunnel's own address passes. A LAN or delegated IPv6 source that reaches a tunnel untranslated is dropped instead of being handed to the provider.</p>
+    <p><strong>Why not <code>self</code>.</strong> Every tunnel's address belongs to the firewall, so <code>self</code> would let one tunnel's translated traffic out of another. A provider that learns the client address from traffic would then send that tunnel's replies to the wrong address.</p>
     <p><strong>By hand.</strong> One rule per tunnel: Action <em>Block</em>, <em>Quick</em>, Interface the tunnel, Direction <em>out</em>, Version <em>any</em>, Protocol <em>any</em>, Source the tunnel's address (for example <em>vpnprimary1 address</em>) with <em>Invert Source</em> checked, <em>Log</em> on. It follows the tunnel's address by itself, so a new config does not make it stale.</p>
     <p><strong>What it leaves open.</strong> It does not keep a policy rule's traffic off the WANs: a rule that loses its gateway (a lone tunnel gateway that is disabled, or a group whose tier 1 is disabled while the others are down) sends its traffic out by the default route. <a href="after-setup/#vpn-only-tag">A VPN-only tag</a> closes that.</p>
 
@@ -336,7 +402,9 @@
     <p>Your own rules are those on the Source NAT page and any older Outbound rules still in the configuration. Core's automatic rules normally cover the WANs and not a tunnel: a gateway saved on System: Gateways for the tunnel's interface is not enough for them. If they do cover a tunnel, its Outbound NAT column shows <code>automatic</code>.</p>
     <p><strong>To give a tunnel outbound NAT:</strong></p>
     <ol class="steps">
-      <li>In Automatic or Disabled, change the mode first. In Automatic, the Source NAT page is read-only and lists only core's rules. Set it to <strong>Hybrid</strong>: the automatic rules stay as they were, and rules that you or Create already added for the tunnel are loaded too, once you select Apply there. From Disabled, Hybrid also starts the automatic rules on every interface that selects a gateway, while <strong>Manual</strong> loads only your own rules. Hybrid and Manual both load every enabled rule of yours that is still stored, also old ones for other interfaces such as a WAN. Look through the list after the change: in Automatic the page does not show them.</li>
+      <li><strong>In Automatic, set the mode to Hybrid</strong> and select Apply. The automatic rules stay as they were, and rules that you or Create already added for the tunnel are loaded too.</li>
+      <li><strong>In Disabled, choose Hybrid or Manual</strong> and select Apply. Hybrid also starts the automatic rules on every interface that selects a gateway. Manual loads only your own rules.</li>
+      <li><strong>Look through the list after the change.</strong> Both modes load every enabled rule of yours that is still stored, also old ones for other interfaces such as a WAN. In Automatic the page is read-only and shows only core's rules.</li>
       <li>If the tunnel has no rule yet, choose its sources in <a href="#edit">Edit</a>, or add a rule on the tunnel's interface on the Source NAT page.</li>
     </ol>
     <p><strong>How the plugin judges the rules:</strong></p>
@@ -348,24 +416,35 @@
     </ul>
 
     <h2 id="default-route">Default-route exclusion</h2>
-    <p>Core's default-gateway election returns the first gateway that is not disabled, defunct or forced down (or down, with <em>Gateway switching</em> on), ordered by the Upstream Gateway flag, then priority, then position in <code>config.xml</code>. Priority 255 is the floor, so tunnels can be ordered last but never excluded. When the WANs are forced down, or down with Gateway switching on, a tunnel wins, and the whole network's default route quietly becomes the VPN. It does not blackhole, the provider NATs it, so everything keeps working and every status page reads up, which is exactly what makes it easy to miss. A default installed that way also outlives the tunnel being forced down: the reconfigure never deletes a stale default.</p>
+    <p>Core elects the default gateway from those that are not disabled, defunct or forced down (or down, with <em>Gateway switching</em> on). It takes the first one by the Upstream Gateway flag, then priority, then position in <code>config.xml</code>. Priority 255 is the floor, so a tunnel can be last but never excluded.</p>
+    <p>When the WANs are forced down, or down with Gateway switching on, a tunnel wins, and the whole network's default route quietly becomes the VPN. The provider NATs the traffic, so everything keeps working and every status page reads up. That makes it easy to miss. Such a default also outlives the tunnel being forced down, because the reconfigure never deletes a stale default.</p>
     <p>The rule, for both families: <strong>a tunnel is never the default</strong>. Enforced in two halves:</p>
     <ul>
-      <li><strong>Sentinel gateways (prevention).</strong> <code>NO_DEFAULT4</code> and <code>NO_DEFAULT6</code> are address-less gateways at priority 254 on a loopback. The native WANs, marked Upstream Gateway or at a priority below 254, still sort first and win whenever they are up; otherwise a sentinel outranks every tunnel at the default priority 255, and because it has no address, core installs no default at all. The button <em>Check default-route exclusion</em> creates or repairs them, showing what it would change first.</li>
+      <li><strong>Sentinel gateways (prevention).</strong> <code>NO_DEFAULT4</code> and <code>NO_DEFAULT6</code> are address-less gateways at priority 254 on a loopback. The native WANs, marked Upstream Gateway or at a priority below 254, sort first and win whenever they are up. Otherwise a sentinel outranks every tunnel at the default priority 255, and because it has no address, core installs no default at all. <em>Check default-route exclusion</em> creates or repairs them, and shows first what it would change.</li>
       <li><strong>Default-route guard (cleanup).</strong> At the end of every routing reconfigure and once a minute, it removes a default route whose next hop belongs only to tunnels or other gateways that are not a native default. It only deletes a route whose next hop it positively identifies, and leaves one a native default gateway shares, so it can never remove a native default it failed to recognise.</li>
     </ul>
 
     <h2 id="mtu">MTU and the MSS clamp</h2>
     <p>Providers announce an MSS that assumes a 1420-byte tunnel MTU. On a WAN with a smaller path MTU (mobile links are the usual case) a tunnel sized correctly at, say, 1376 drops the 1420-byte packets hosts send, and the packet-too-big notice goes to the NATed tunnel address, never to the LAN host. TLS handshakes hang.</p>
-    <p>The plugin clamps TCP MSS on every enabled tunnel whose interface is assigned and enabled and whose MTU is in range (an unbound tunnel and one with a blocking finding included) to its effective MTU, MTU−40 for IPv4 and MTU−60 for IPv6, in both directions, with one <code>match on wgN … scrub (max-mss …)</code> rule per family in the main ruleset. These rules allow and block nothing, and are listed on Firewall &gt; Rules under <strong>Automatically generated rules</strong>, beside the pins. The effective MTU is the instance MTU, or the interface MTU when one is set there (core applies it last, and the tunnel shows <code>mtu-override</code>; every apply that would only reread WireGuard's file then runs as the tunnel apply, so the interface MTU stays on the device). A change made through Edit applies at once; a change made on core's pages is picked up within about a minute, with a filter reload. Setting an MSS by hand on the tunnel interface is unnecessary and shows as <code>legacy-mss</code>.</p>
+    <p>The plugin clamps TCP MSS to each tunnel's effective MTU, in both directions: MTU−40 for IPv4 and MTU−60 for IPv6.</p>
+    <ul>
+      <li><strong>Which tunnels.</strong> Every enabled one whose interface is assigned and enabled and whose MTU is in range, also an unbound one and one with a blocking finding.</li>
+      <li><strong>The rules.</strong> One <code>match on wgN … scrub (max-mss …)</code> per IP version, in the main ruleset. They allow and block nothing. Firewall &gt; Rules lists them beside the pins, under <strong>Automatically generated rules</strong>.</li>
+      <li><strong>The effective MTU</strong> is the instance MTU, or the interface MTU when one is set there, because core applies it last. The tunnel then shows <code>mtu-override</code>, and <a href="#edit">some applies restart it</a>.</li>
+      <li><strong>A change of the MTU</strong> made through Edit applies at once. One made on core's pages is picked up within about a minute, with a filter reload.</li>
+      <li><strong>An MSS set by hand</strong> on the tunnel interface is unnecessary and shows as <code>legacy-mss</code>.</li>
+    </ul>
 
     <h2 id="health">Health mirror</h2>
     <p>Four times a minute, in two passes and one save:</p>
     <ol>
-      <li><strong>Underlay.</strong> Each tunnel's IPv4 gateway is forced down while its bound WAN is disabled, forced down, absent, or reading down, loss or delay+loss: exactly what a gateway group treats as down. The mirror records which gateways it holds, outside the settings where the settings API cannot change the record, and only ever releases those, so a force-down you set by hand is left alone. A restored backup's holds are pruned, not released: a gateway that was held when the backup was taken stays forced down until you untick it.</li>
-      <li><strong>IPv6.</strong> Each tunnel's IPv6 gateway follows its IPv4 tunnel: the mirror forces it down when the tunnel's loss crosses its high threshold (back at the low one), when its monitor is missing, or when the IPv4 gateway is forced down. IPv6 rides inside the IPv4 tunnel, so the native WAN's IPv6 being down does not take tunnel IPv6 down. Each IPv6 gateway also has its own monitor, pinged through the tunnel and judged by core, not by the mirror, so an IPv6 failure inside a tunnel whose IPv4 still works takes only the IPv6 gateway down; the IPv4 and IPv6 groups may then leave by different servers until it recovers.</li>
+      <li><strong>Underlay.</strong> Each tunnel's IPv4 gateway is forced down while its bound WAN is disabled, forced down, absent, or reading down, loss or delay+loss: exactly what a gateway group treats as down.</li>
+      <li><strong>IPv6.</strong> Each tunnel's IPv6 gateway is forced down when the loss of its IPv4 tunnel crosses the high threshold (back at the low one), when that tunnel's monitor is missing, or when the IPv4 gateway is forced down. IPv6 rides inside the IPv4 tunnel, so the native WAN's IPv6 being down does not take tunnel IPv6 down.</li>
     </ol>
-    <p>A <strong>settle guard</strong> keeps restarts from deciding anything: every routing reconfigure, including any gateway Apply, restarts all monitors, and a monitor that has just started has no samples yet, so it reads 0% or 100% loss, up or down, whatever the path is doing. While a monitor is younger than its gateway's time period its reading changes nothing in either direction and the last decision stands, so a gateway is never released in the middle of an outage and a gateway change elsewhere never takes a healthy WAN's tunnels down. A WAN that is disabled or forced down in configuration still acts at once.</p>
+    <p><strong>Only its own holds.</strong> The mirror records which gateways it holds, where the settings API cannot change the record, and only ever releases those, so a force-down you set by hand is left alone. The holds of a restored backup are pruned, not released: a gateway that was held when the backup was taken stays forced down until you untick it.</p>
+    <p><strong>The IPv6 gateway's own monitor</strong> is pinged through the tunnel and judged by core, not by the mirror. An IPv6 failure inside a tunnel whose IPv4 still works takes only the IPv6 gateway down. The IPv4 and IPv6 groups may then leave by different servers until it recovers.</p>
+    <p><strong>A restart decides nothing.</strong> Every routing reconfigure, including any gateway Apply, restarts all monitors, and a monitor that has just started reads 0% or 100% loss, whatever the path is doing. While a monitor is younger than its gateway's time period, its reading changes nothing and the last decision stands.</p>
+    <p>So a gateway is never released in the middle of an outage, and a gateway change elsewhere never takes a healthy WAN's tunnels down. A WAN that is disabled or forced down in configuration still acts at once.</p>
     <p>The mirror also <strong>replays the gateway alarm it causes</strong>. Core's alarm action takes the gateway lock non-blockingly, so an alarm raised while the mirror held it would be dropped and the firewall would keep routing into the tunnel it just forced down. After releasing the lock the mirror waits for gateway status to show what it wrote, then runs the alarm itself.</p>
     <p>Core adds no IPv6 far-gateway host routes, so the plugin also keeps each tunnel's IPv6 address and the routes to its IPv6 next hop and its IPv6 monitor in place: at boot, after every routing reconfigure, on a new WAN address, and once a minute.</p>
     <p>Some providers learn which IPv6 address to answer from the tunnel's own traffic, and not from pings. When a tunnel's IPv6 gateway is down while its WireGuard session is up, the plugin opens one TCP connection to port 53 of the IPv6 monitor, from the tunnel's own address. It tries again after two minutes at first, and then less often, down to every half hour. It only sends: it changes no setting.</p>
@@ -423,7 +502,7 @@
         <tr><td><code>ambiguous-gateway</code> <span class="tag block">blocking</span></td><td>More than one gateway per family on the tunnel interface.</td></tr>
         <tr><td><code>unbound</code></td><td>No <code>/32</code> or <code>/128</code> route to the endpoint, so no WAN to pin it to, and neither of the plugin's block rules. Rebind.</td></tr>
         <tr><td><code>stale-route</code></td><td>A route still points at a previous endpoint. Rebind offers to delete it with its kernel route.</td></tr>
-        <tr><td><code>wan-unavailable</code></td><td>The plugin cannot use the WAN that the tunnel's route names. Its gateway was never saved or is disabled, its interface is disabled or gone, or it cannot carry the server's IPv6 address. While WAN pins block, they block each new connection of the tunnel to its server, on every interface, so the tunnel stops at the next one. If only the gateway is disabled, and its interface is not, they block on every interface but that WAN's, and the tunnel stops when a new connection leaves by another one. <a href="#saved-gateway">Save the gateway</a>, or enable it and its interface.</td></tr>
+        <tr><td><code>wan-unavailable</code></td><td>The plugin cannot use the WAN that the tunnel's route names. Its gateway was never saved or is disabled, its interface is disabled or gone, or it cannot carry the server's IPv6 address. While WAN pins block, the tunnel can stop at its next new connection to its server: see <a href="#adopt-warnings">the two warnings</a>. <a href="#saved-gateway">Save the gateway</a>, or enable it and its interface.</td></tr>
         <tr><td><code>ipv6-incomplete</code></td><td>An IPv6 tunnel address without an IPv6 gateway, or the reverse.</td></tr>
         <tr><td><code>mtu-override</code></td><td>The interface sets its own MTU, which wins over the instance MTU. While it is set, an Edit or Apply that would only reread WireGuard's file restarts the tunnel instead.</td></tr>
         <tr><td><code>mtu-too-small</code></td><td>The MTU is too small to clamp TCP MSS; at least 1280.</td></tr>
@@ -500,15 +579,6 @@ php $T apply &lt;uuid&gt;                            # the apply a pending chang
 php $T apply &lt;uuid&gt; peer                       # one apply by name: filter, peer, routes, first or tunnel
 php $T --dry ensure-sentinel                  # check the default-route exclusion
 php $T --selftest                             # decision-logic tests, no config access</code></pre>
-
-    <h2 id="limits">Limits</h2>
-    <ul>
-      <li>Endpoints are IPv4 addresses, or global IPv6 addresses bound to a WAN's IPv6 gateway by a /128 route. A hostname endpoint could rotate addresses behind the pin, so it is refused (<code>endpoint-unsupported</code>); IPv6 over 6rd/6to4 WANs is not supported.</li>
-      <li>One peer per instance, and one IPv4 tunnel address per config.</li>
-      <li>Gateway groups stay on core's page: add a new tunnel's gateways to your groups there. The Tunnel references table links to it.</li>
-      <li>Providers that issue keys only through an API (no downloadable config) need a config file generated first; the wg-quick file is the input.</li>
-      <li>Uninstalling the package stops the plugin first, releases the gateways it holds and removes what it added; the tunnels themselves stay, since they are core configuration. It names any IPv6 gateway it leaves forced down. An upgrade keeps everything.</li>
-    </ul>
   </main>
 </div>
 
