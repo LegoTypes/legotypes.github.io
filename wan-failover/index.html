@@ -53,6 +53,22 @@
     <p><strong>On recovery</strong>, the connections that prefer the recovered WAN, by their rule's gateway or gateway-group tier or otherwise by the default route, are ended once the firewall already routes them there, so they reconnect through it. The <strong>failback delay</strong> (10 minutes by default) makes that wait until the WAN has read clean for that long; any loss restarts the wait, and a WAN held again never gets them back. <strong>Fail back now</strong> on the page ends the wait.</p>
     <p><strong>Tailscale</strong> is restarted when the IPv4 default route moves to another gateway and stays there, or comes back after there was none, so it reconnects on the new path. It is not restarted while the default route stays where it was.</p>
 
+    <h2 id="look-first">Look before it acts</h2>
+    <p>Dry run is on after the installation. The plugin then decides as it would for real and writes it to its log, but holds nothing, ends no connection and restarts nothing.</p>
+    <ol class="steps">
+      <li><strong>Turn it on, in dry run.</strong> On <strong>System &gt; Gateways &gt; WAN Failover</strong>, select your WAN gateways, leave Dry run on, turn Enable on and select Apply.</li>
+      <li><strong>Check that it can judge each WAN.</strong> The table on the page shows each gateway's status, loss and judgement, and the notes above it name what is in the way. <code>configctl wanfailover holds</code> prints the same as JSON.</li>
+      <li><strong>Let a WAN fail.</strong> Wait for a lossy spell, or unplug one WAN while the other is up. The table then shows it as <em>held (dry run, simulated)</em>.</li>
+      <li><strong>Read what it would have done.</strong> Open <strong>System &gt; Gateways &gt; WAN Failover Log</strong> and look for the lines that start with <code>[dry]</code>, for example (<code>unavailable</code> in place of <code>bad</code> for an unplugged WAN):
+<pre><code>[dry] hold WAN_A: bad, alternative WAN_B
+[dry] release WAN_A: loss-free
+[dry] failback-pending WAN_A (after 10 min of clean readings)
+[dry] failback WAN_A would kill 42 states, spare 310 flows</code></pre>
+      If it holds a WAN too early or too late, change the loss thresholds of that gateway on System &gt; Gateways &gt; Configuration.</li>
+      <li><strong>Switch on.</strong> Turn Dry run off and select Apply. From then on a hold is real, and it <a href="#connections">ends the connections</a> on that WAN.</li>
+    </ol>
+    <p><strong>To back out</strong>, turn Dry run on again, or Enable off, and select Apply. Either releases the WANs the plugin holds. <strong>Release holds</strong> on the page does it without changing a setting, and a WAN released that way is not held again until its loss is back under the threshold.</p>
+
     <h2 id="settings">Settings</h2>
     <p>On <strong>System &gt; Gateways &gt; WAN Failover</strong>, with its log under <strong>WAN Failover Log</strong>.</p>
     <div class="table-wrap">
@@ -60,7 +76,7 @@
       <thead><tr><th>Setting</th><th>What it does</th><th>Normally</th></tr></thead>
       <tbody>
         <tr><td>Enable</td><td>Hold, release, move connections and restart Tailscale as above. Off releases every hold at once.</td><td>On</td></tr>
-        <tr><td>Dry run</td><td>Decide and log only: nothing is held, killed or restarted. Watch what it would do before letting it act.</td><td>On by default; off once you trust it</td></tr>
+        <tr><td>Dry run</td><td>Decide and log only: nothing is held, killed or restarted. See <a href="#look-first">Look before it acts</a>.</td><td>On by default; off once you trust it</td></tr>
         <tr><td>WAN gateways</td><td>The IPv4 gateways to manage, normally the two WANs. Only saved gateways are listed: save an automatic gateway once on System &gt; Gateways &gt; Configuration to select it.</td><td>Both WANs</td></tr>
         <tr><td>Move connections back</td><td>End the connections that prefer a recovered WAN so they reconnect through it.</td><td>On</td></tr>
         <tr><td>Failback delay (minutes)</td><td>How long a recovered WAN must read clean before connections move back. 0 moves them as soon as the WAN is released.</td><td>10</td></tr>
