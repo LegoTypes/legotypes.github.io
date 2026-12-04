@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WAN Failover: reference</title>
+<meta name="description" content="Every setting, decision, note and command of the WAN Failover plugin for OPNsense.">
+<link rel="stylesheet" href="../../assets/site.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="inner">
+    <a class="brand" href="../../">LegoTypes CommonSense</a>
+    <nav>
+      <a href="../">WAN Failover</a>
+      <a href="../../install/">Install</a>
+    </nav>
+  </div>
+</header>
+
+<div class="page with-toc">
+  <aside class="toc" aria-label="Contents">
+    <h4>Contents</h4>
+    <ol>
+      <li><a href="#settings">Settings</a></li>
+      <li><a href="#decides">When a WAN goes out and comes back</a>
+        <ol>
+          <li><a href="#judgement">The judgement</a></li>
+          <li><a href="#own-holds">Only its own holds</a></li>
+          <li><a href="#boot">After a reboot</a></li>
+        </ol>
+      </li>
+      <li><a href="#connections">Moving connections in detail</a></li>
+      <li><a href="#notes">What the page's notes mean</a></li>
+      <li><a href="#how">How it works in detail</a></li>
+      <li><a href="#cli">Command line</a></li>
+    </ol>
+  </aside>
+
+  <main class="content">
+    <p class="back"><a href="../">← Back to the guide</a></p>
+    <div class="eyebrow"><a href="../">WAN Failover</a> · os-wan-failover 1.9</div>
+    <h1>Reference</h1>
+    <p class="lede">For looking things up. To set the plugin up, start with <a href="../">the guide</a>.</p>
+
+    <h2 id="settings">Settings</h2>
+    <p>On <strong>System &gt; Gateways &gt; WAN Failover</strong>. <strong>Apply</strong> saves them. The log is beside it, under <strong>WAN Failover Log</strong>.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Setting</th><th>What it does</th><th>Default</th></tr></thead>
+      <tbody>
+        <tr><td>Enable</td><td>Holds and releases WANs, moves connections and restarts Tailscale. Off releases every hold at once.</td><td>Off</td></tr>
+        <tr><td>Dry run</td><td>Decides and logs only. Nothing is held, ended or restarted. See <a href="../#look-first">Look before it acts</a>.</td><td>On</td></tr>
+        <tr><td>WAN gateways</td><td>The IPv4 gateways to manage, normally the two WANs. Only saved gateways are listed. Each must be enabled and monitored, or Apply refuses it.</td><td>None</td></tr>
+        <tr><td>Move connections back</td><td>Ends the connections that belong on a recovered WAN, so that they reconnect through it.</td><td>On</td></tr>
+        <tr><td>Failback delay (minutes)</td><td>How long a recovered WAN must read clean before connections move back, from 0 to 120. 0 moves them as soon as the WAN is released.</td><td>10</td></tr>
+        <tr><td>Restart Tailscale</td><td>Restarts tailscaled when the IPv4 default route has really changed.</td><td>On</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p><em>Packet Loss Low Threshold</em>, <em>Packet Loss High Threshold</em> and the monitor's <em>Time Period</em> are settings of each gateway, on <strong>System &gt; Gateways &gt; Configuration</strong>.</p>
+
+    <h2 id="decides">When a WAN goes out and comes back</h2>
+    <p><strong>Out.</strong> A WAN is held while another WAN is usable and one of these is true:</p>
+    <ul>
+      <li>Its loss over a full monitor window is above the gateway's <em>Packet Loss Low Threshold</em>. OPNsense itself only warns there, and marks the gateway down above the <em>Packet Loss High Threshold</em>.</li>
+      <li>It is hard down.</li>
+      <li>Its monitor has just started, and the probes lost so far are already enough for the high threshold.</li>
+      <li>Its monitor has given no reading for three minutes.</li>
+      <li>Its link is down: no carrier, or no IPv4 address. It is held for as long as that lasts.</li>
+    </ul>
+    <p><strong>Back.</strong> A held WAN is released only when a full monitor window shows no loss at all. Loss under the threshold is not enough.</p>
+    <p><strong>Never both.</strong> A hold needs another WAN that works. Every hold is released at once when there is positive evidence that the other WAN failed.</p>
+
+    <h3 id="judgement">The judgement</h3>
+    <p>The <strong>Judgement</strong> column on the page has one of these words. It is empty until the plugin has had a first reading.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Judgement</th><th>What it means</th></tr></thead>
+      <tbody>
+        <tr><td><code>clean</code></td><td>A full monitor window shows no loss.</td></tr>
+        <tr><td><code>marginal</code></td><td>There is loss, at or under the low threshold. A WAN in service stays in service, and a held one stays held.</td></tr>
+        <tr><td><code>bad</code></td><td>One of the reasons above for taking a WAN out is true, or the gateway itself is disabled or marked as down by hand.</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3 id="own-holds">Only its own holds</h3>
+    <p>Each hold is recorded with the boot that took it. The record is saved in the same write as <em>Mark Gateway as Down</em>, outside the settings, where the settings API cannot change it.</p>
+    <p>The plugin releases only a hold that such a record proves. These stay down until you clear <em>Mark Gateway as Down</em> yourself:</p>
+    <ul>
+      <li>a gateway that you forced down by hand</li>
+      <li>a gateway that a restored backup brings back forced down</li>
+    </ul>
+
+    <h3 id="boot">After a reboot</h3>
+    <p>The holds of the boot before are released early in the boot, before routing starts. If writing that release fails, the first evaluation releases them instead.</p>
+    <p>If the plugin's own state cannot be read at boot, it cannot prove that the holds are its own. It then releases none and logs that. Release the WAN on System &gt; Gateways &gt; Configuration.</p>
+
+    <h2 id="connections">Moving connections in detail</h2>
+    <p><strong>On a hold</strong>, the states that are routed through that WAN's gateway and interface are ended.</p>
+    <p><strong>On recovery</strong>, the connections that prefer the recovered WAN are ended. A connection prefers a WAN by the first of these that applies:</p>
+    <ol>
+      <li>the gateway of its firewall rule, or the tiers of the rule's gateway group</li>
+      <li>the default route</li>
+    </ol>
+    <p>It is ended only once the firewall already routes it through the recovered WAN.</p>
+    <p><strong>The failback delay</strong> starts when the WAN is released. Any loss restarts it. If the WAN is held again, the move is off.</p>
+    <p><strong>Tailscale</strong> is restarted when the IPv4 default route moves to another gateway and stays there, or comes back after there was none. While the default route stays where it was, it is not restarted.</p>
+
+    <h2 id="notes">What the page's notes mean</h2>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>The note says</th><th>What to do</th></tr></thead>
+      <tbody>
+        <tr><td>Fewer than two WAN gateways selected: nothing can be held.</td><td>Select the second WAN. A hold needs another WAN to move to.</td></tr>
+        <tr><td>A selected gateway no longer exists</td><td>It was renamed or deleted. Select the right one and Apply.</td></tr>
+        <tr><td>A gateway is disabled, or has gateway monitoring disabled</td><td>Turn it on under System &gt; Gateways &gt; Configuration, or deselect it. Until then the plugin cannot judge it, and does not hold the other WAN in its favour.</td></tr>
+        <tr><td>A hold record that does not belong to this plugin was ignored</td><td>Its gateway stays forced down, as after restoring a backup. Clear <em>Mark Gateway as Down</em> if you want it back.</td></tr>
+        <tr><td>The runtime state was unreadable and started fresh.</td><td>Nothing. The plugin measures anew.</td></tr>
+        <tr><td>Core changed</td><td>An OPNsense update changed something the plugin relies on. The note says what is off until the plugin is updated.</td></tr>
+        <tr><td>Tailscale restarts off</td><td>The note names the reason. Everything else goes on.</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h2 id="how">How it works in detail</h2>
+    <ul>
+      <li><strong>When it runs.</strong> Every minute, on every gateway monitor alarm and after a configuration change. A separate step runs early in each boot.</li>
+      <li><strong>What it reads.</strong> The saved gateways and gateway groups, the loss that the gateway monitor (dpinger) reports, each WAN's link and IPv4 address, and the default route in use. To move connections it also reads pf's states and the rules they belong to.</li>
+      <li><strong>What it writes.</strong> In the configuration, <em>Mark Gateway as Down</em> and the record of the hold, in one save. What it has judged so far is in <code>/var/db/wanfailover</code>.</li>
+      <li><strong>No monitor restarts.</strong> OPNsense's gateway watcher is told to read the flag again, so every monitor keeps running with what it has measured. If the watcher cannot take the change, OPNsense's full routing configuration runs instead. That restarts the monitors, and the log says so.</li>
+      <li><strong>It checks OPNsense first.</strong> Each run checks the parts of OPNsense that the plugin relies on. When an update has changed one, the page and the log name it, and the plugin stops what depends on it. It then takes no new hold, and releases its holds when it can no longer judge the WANs.</li>
+      <li><strong>Turned off or removed.</strong> Turned off, it releases its holds at once, and its minute job goes. Removing the package does the same and also deletes its state.</li>
+    </ul>
+
+    <h2 id="cli">Command line</h2>
+    <p>From a shell, as root:</p>
+<pre><code>configctl wanfailover holds          # JSON: each WAN's reading and judgement, whether it is held, any failback wait
+configctl wanfailover status         # whether the plugin's minute job is installed
+configctl wanfailover failback_now   # end the failback delay
+configctl wanfailover release        # release every hold now</code></pre>
+
+    <p class="back"><a href="../">← Back to the guide</a></p>
+  </main>
+</div>
+
+<footer class="site-footer">
+  <div class="inner">LegoTypes · <a href="https://github.com/LegoTypes">github.com/LegoTypes</a></div>
+</footer>
+</body>
+</html>

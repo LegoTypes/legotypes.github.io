@@ -24,76 +24,81 @@
     <ol>
       <li><a href="#why">Why this plugin</a></li>
       <li><a href="#how">How it works</a></li>
-      <li><a href="#look-first">Look before it acts</a></li>
       <li><a href="#use">Using it</a></li>
-      <li><a href="#neighbors">Addresses host discovery misses</a></li>
+      <li><a href="#look-first">Look before it acts</a></li>
+      <li><a href="#neighbors">Missing IPv6 addresses</a></li>
+      <li><a href="#uninstall">Upgrade and uninstall</a></li>
       <li><a href="#source">Source and install</a></li>
+      <li><a href="reference/">Reference</a></li>
     </ol>
   </aside>
 
   <main class="content">
     <div class="eyebrow">OPNsense plugin · os-mac-alias-cache 1.4</div>
     <h1>MAC Alias Cache</h1>
-    <p class="lede">Shows what every MAC-type firewall alias really resolves to, and rebuilds them from current host discovery data on demand, instead of waiting up to twelve hours for stale addresses to age out. It can also give each MAC alias the IPv6 addresses host discovery misses.</p>
+    <p class="lede">Shows which addresses your MAC aliases really match, and corrects them on demand instead of up to twelve hours later. It can also add the IPv6 addresses that OPNsense misses.</p>
 
     <h2 id="why">Why this plugin</h2>
     <p><strong>A guardrail for your MAC aliases.</strong> See what your rules really match, and correct it on demand.</p>
-    <p>OPNsense resolves MAC-type aliases through a cache of addresses reported by its host discovery. When a device is still being seen, its entry is refreshed. When it is no longer reported at all (it left, moved to an unwatched interface, or its records expired), its last addresses stay in the cache for up to 12 hours, in its own alias and in every alias that nests it. Rules keep matching an address that may already belong to another device.</p>
-    <p>Firewall &gt; Diagnostics &gt; Aliases cannot fix that: its flush and delete act on the pf table only, and the next alias refresh reloads the table from the same cache.</p>
+    <p>A MAC alias names a device, and OPNsense fills in the device's addresses. When the device leaves or changes its address, the old address stays in the alias for up to 12 hours. By then it may belong to another device, and your rules treat that one as the first.</p>
+    <p>Flushing the alias on <strong>Firewall &gt; Diagnostics &gt; Aliases</strong> does not help. OPNsense fills it again from the same old list.</p>
 
     <h2 id="how">How it works</h2>
-    <p>Core keeps the addresses of every MAC in one cache file and rebuilds each MAC alias from it. The plugin corrects that cache and lets core rebuild the aliases. A flush does it when you ask for it. A minute job does it for the addresses that host discovery misses, if you turn that on.</p>
     <ul>
-      <li><strong>What it reads.</strong> Host discovery's list of hosts, core's applied alias definitions, core's cache and the pf tables of the aliases. With the neighbor setting on, also the kernel's IPv6 neighbor table.</li>
-      <li><strong>The flush.</strong> It replaces the cache with one seeded only from current host discovery data, after checking each host's MAC and address. It marks every MAC alias as expired and has core rebuild them and every alias nesting one. Then it empties the pf table of an alias that has no address left. All of it runs under core's own alias update lock, one flush at a time.</li>
-      <li><strong>When a flush refuses.</strong> If the host list cannot be read, or is empty, it refuses and changes nothing, because core would otherwise rebuild every MAC alias as empty. It also refuses read-only users, and it refuses when the core files it relies on no longer match what it was built against (after a core update).</li>
-      <li><strong>The minute job.</strong> It runs at second 30 of each minute, between two of core's own alias updates, and works while its setting and host discovery are on. For each MAC of a MAC alias, it adds to core's cache the IPv6 addresses that the kernel's neighbor table has and host discovery does not list. Core's next update puts them in the alias and in every alias nesting it.</li>
-      <li><strong>A minute with nothing to do.</strong> When nothing changed, the job writes nothing. With the setting off and none of its addresses left in the cache, it reads no file of core's, runs no program and takes no lock.</li>
-      <li><strong>What it writes.</strong> Core's cache, the expiry marks of the MAC aliases, and its own records in <code>/var/run/macaliascache</code>. In the configuration it has its one setting, and only Apply writes it. It adds no firewall rules, and it does nothing at a boot or a filter reload.</li>
-      <li><strong>Turned off or removed.</strong> With the setting turned off again, the addresses it added leave the cache at once and the aliases at core's next update. Removing the package does the same and deletes its records. An upgrade keeps the setting and the addresses.</li>
+      <li><strong>Host discovery</strong> is the part of OPNsense that notes which device has which address. OPNsense keeps those addresses in a cache, and fills your MAC aliases from it.</li>
+      <li><strong>The page</strong> compares that cache with what host discovery reports now. Opening it changes nothing.</li>
+      <li><strong>A flush</strong> replaces the cache with what host discovery reports now, and lets OPNsense fill the aliases again. It runs only when you ask for it.</li>
+      <li><strong>One setting</strong>, off by default, adds IPv6 addresses that host discovery misses, once a minute.</li>
+      <li><strong>It adds no firewall rules.</strong> If it cannot read the list of hosts, it changes nothing.</li>
     </ul>
-
-    <h2 id="look-first">Look before it acts</h2>
-    <p>Opening the page changes nothing, and it already shows what a flush would remove. The neighbor setting has no preview of its own, but core shows the table it reads.</p>
-    <ol class="steps">
-      <li><strong>Open the page.</strong> <strong>Firewall &gt; Diagnostics &gt; MAC Alias Cache</strong> lists your MAC aliases (<a href="#use">picture</a>). Read any warning at the top first. <code>configctl macaliascache status</code> prints the same as JSON.</li>
-      <li><strong>See what a flush would remove.</strong> Select an alias to expand it. An address marked <em>(cached only — removed by a flush)</em> goes, and one marked <em>(current, not yet cached)</em> is added.</li>
-      <li><strong>Check the devices behind them.</strong> If a device that is in use has an address marked as cached only, host discovery does not report that address now. It records ARP and NDP only, which an active host with a fresh entry does not send, and the plugin does not probe hosts. After a flush, rules on the alias miss the address until host discovery reports it.</li>
-      <li><strong>Flush.</strong> Select <strong>Flush &amp; rebuild</strong> and confirm. The result lists the addresses removed and added for each alias.</li>
-      <li><strong>See what the neighbor setting would add.</strong> On <strong>Interfaces &gt; Diagnostics &gt; NDP Table</strong>, find the MACs of an alias. The IPv6 addresses there that the page does not list as current under that MAC are the ones it adds, up to 32 for one MAC and 1024 in all.</li>
-      <li><strong>Turn the setting on</strong> if you want them: see <a href="#neighbors">Addresses host discovery misses</a>.</li>
-    </ol>
-    <p><strong>To back out</strong> of the setting, untick it and select Apply: the addresses it added leave the aliases at core's next update. A flush cannot be undone, but an address it removed comes back once host discovery reports it again.</p>
+    <p>More in <a href="reference/#how">How it works in detail</a>.</p>
 
     <h2 id="use">Using it</h2>
-    <p><strong>Firewall &gt; Diagnostics &gt; MAC Alias Cache</strong> lists each MAC alias with its entries, the MACs that match, the addresses cached versus those host discovery reports now, and the aliases that nest it.</p>
+    <p>Everything is on <strong>Firewall &gt; Diagnostics &gt; MAC Alias Cache</strong>. It works as soon as it is installed, and has nothing to set up.</p>
     <figure class="shot">
       <a href="images/mac-alias-cache.png"><img src="images/mac-alias-cache.png" width="3538" height="2232" loading="lazy" alt="The MAC Alias Cache page: the last flush result for each alias, and a MAC alias expanded to show its MACs, the addresses host discovery reports and those added from the neighbor table"></a>
       <figcaption>The page after a flush, with one alias expanded: its two MACs, the addresses host discovery reports, and three IPv6 addresses added from the neighbor table. From a live firewall, with alias names, MACs and addresses replaced by illustrative ones. Select the image for full size.</figcaption>
     </figure>
-    <p><strong>Flush &amp; rebuild</strong> rebuilds the cache and the aliases now, as described above, and shows the result for each alias. If it refuses, the page says why. An address that host discovery still reports stays. Set how long host discovery keeps an address with <em>Expire/cleanup IPv4</em> and <em>Expire/cleanup IPv6</em> on Interfaces &gt; Hostwatch &gt; Settings.</p>
-    <p>Core's issue for this, <a href="https://github.com/opnsense/core/issues/10114">opnsense/core#10114</a>, was closed without a fix, and core 26.7.10 still keeps an address 12 hours. Should a later release carry one, the page says so: MAC aliases may then drop a vanished address on their own, and the addresses from the neighbor table (below) may no longer reach the aliases.</p>
-    <p>From a shell, as root: <code>configctl macaliascache status</code> and <code>configctl macaliascache flush</code>.</p>
+    <ul>
+      <li><strong>Select an alias</strong> to see its devices and their addresses.</li>
+      <li><strong>Nested by</strong> lists the other aliases that contain it. They get the same addresses.</li>
+      <li><strong>Flush &amp; rebuild</strong> corrects them all, and shows what changed.</li>
+    </ul>
 
-    <h2 id="neighbors">Addresses host discovery misses</h2>
-    <p>Host discovery records an IPv6 address when it sees a host send a neighbor solicitation or advertisement from it. A host that answers for a privacy address from its stable address gets no row for the privacy address. Its MAC alias then holds one address while the host opens connections from several, and a rule on the alias misses them. There are two ways to get them:</p>
+    <h2 id="look-first">Look before it acts</h2>
+    <p>The page already shows what a flush would do:</p>
+    <ol class="steps">
+      <li><strong>Read any warning</strong> at the top of the page.</li>
+      <li><strong>Open an alias.</strong> An address marked <em>(cached only — removed by a flush)</em> would go. One marked <em>(current, not yet cached)</em> would be added.</li>
+      <li><strong>Is a device still using an address that would go?</strong> Then host discovery does not report that address now, which can happen with a quiet device. Your rules would miss it until host discovery reports it again. <a href="reference/#quiet-device">Why</a>.</li>
+      <li><strong>Flush.</strong> Select <strong>Flush &amp; rebuild</strong> and confirm. The result lists the addresses removed and added for each alias.</li>
+    </ol>
+    <p>A flush cannot be undone. An address that it removed comes back once host discovery reports it again. If it refuses, the page says why, and nothing has changed.</p>
+
+    <h2 id="neighbors">Missing IPv6 addresses</h2>
+    <p>A device often has several IPv6 addresses, and host discovery can miss some of them. A rule on its MAC alias then does not match all of its connections.</p>
+    <p>There are two ways to get the missing ones. You need only one:</p>
     <ul>
-      <li><strong>Promiscuous mode</strong>, in host discovery's own settings. The network card then passes the duplicate address detection probe that the host sends for the address, and host discovery records it from that (<a href="https://github.com/opnsense/hostwatch/issues/39">opnsense/hostwatch#39</a>).</li>
-      <li><strong>Add addresses from the neighbor table</strong>, on this plugin's page, off by default. Tick it and press Apply. The minute job then takes the missing addresses from the kernel's neighbor table, and the page lists them under their MAC. With host discovery off it is not needed: core then reads that table itself.</li>
+      <li><strong>Promiscuous mode</strong> in host discovery's own settings, on <strong>Interfaces &gt; Hostwatch &gt; Settings</strong>. Host discovery then sees more, and records them itself.</li>
+      <li><strong>Add addresses from the neighbor table</strong>, the setting on this plugin's page. The neighbor table is the firewall's own list of the IPv6 devices it talks to.</li>
     </ul>
-    <p>What to expect with the plugin's setting on:</p>
-    <ul>
-      <li><strong>A new address</strong> is in its alias within about 90 seconds after the firewall first resolved it, or three minutes in the rare minute core skips an alias it has just rebuilt. A connection opened earlier keeps the rule it matched.</li>
-      <li><strong>An old address</strong> stays up to 12 hours after it left the neighbor table, the lifetime of core's cache. A flush drops it at once, and keeps the ones still in the table.</li>
-      <li><strong>An alias with an update frequency</strong> gains and loses these addresses at that frequency, not each minute.</li>
-      <li><strong>After a restart of the firewall</strong> the cache and the neighbor table are empty. An address is back in its alias once its host has talked again and both updates have run.</li>
-      <li><strong>At most 32 addresses</strong> for one MAC and 1024 in all are added. The ones now in the neighbor table come first, and the page counts those left out.</li>
-      <li><strong>A neighbor table of more than about 6,000 entries</strong> counts as unreadable, and nothing is added. The page says so once that has lasted ten minutes.</li>
-    </ul>
-    <p>The page also warns when the update has failed for ten minutes, when core no longer merges such entries, and when no update has completed for two hours. From a shell: <code>configctl macaliascache neighbors</code> runs one update.</p>
+    <p>For the second way:</p>
+    <ol class="steps">
+      <li><strong>See what it would add.</strong> On <strong>Interfaces &gt; Diagnostics &gt; NDP Table</strong>, find the MACs of an alias. It adds the IPv6 addresses there that the plugin's page does not list under that MAC, or marks as cached only.</li>
+      <li><strong>Turn it on.</strong> Tick <strong>Add addresses from the neighbor table</strong> and select Apply.</li>
+      <li><strong>Check an alias</strong> after two minutes. The new addresses are marked <em>(from the neighbor table)</em>.</li>
+    </ol>
+    <p>An old address stays up to 12 hours after it has left the neighbor table. A flush drops it at once. <a href="reference/#neighbors">What else to expect</a>.</p>
+    <p><strong>To back out</strong>, untick it and select Apply. The addresses that it added leave the aliases at OPNsense's next update, normally within a minute.</p>
+
+    <h2 id="uninstall">Upgrade and uninstall</h2>
+    <p>An upgrade keeps the setting and the addresses it added. Removing the package takes those addresses out and deletes the plugin's records.</p>
 
     <h2 id="source">Source and install</h2>
     <p>Install it from the LegoTypes repository: see <a href="../install/">Install</a>. Source: <a href="https://github.com/LegoTypes/plugins/tree/main/net/mac-alias-cache">LegoTypes/plugins, <code>net/mac-alias-cache</code></a>. What changed in each version: <a href="https://github.com/LegoTypes/plugins/blob/main/net/mac-alias-cache/pkg-descr">Changelog</a>. What is proven before a release, and how to run the tests: <a href="https://github.com/LegoTypes/plugins/blob/main/net/mac-alias-cache/TESTING.md">Testing</a>.</p>
+
+    <h2 id="reference">Reference</h2>
+    <p>Everything else is on <a href="reference/">the reference page</a>: <a href="reference/#page">what the page shows</a>, <a href="reference/#flush">the flush</a>, <a href="reference/#neighbors">addresses from the neighbor table</a> and <a href="reference/#cli">the command line</a>.</p>
   </main>
 </div>
 

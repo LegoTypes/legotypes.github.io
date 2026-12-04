@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>After Tunnel Setup</title>
-<meta name="description" content="What to set up on OPNsense after creating WireGuard upstream tunnels: gateway groups across WANs, policy rules, failing closed, kill states and DNS choices.">
+<meta name="description" content="What to set up on OPNsense after creating WireGuard upstream tunnels: gateway groups across WANs, policy rules, Failover States, failing closed and DNS choices.">
 <link rel="stylesheet" href="../../assets/site.css">
 </head>
 <body>
@@ -18,15 +18,40 @@
   </div>
 </header>
 
-<div class="page">
+<div class="page with-toc">
+  <aside class="toc" aria-label="Contents">
+    <h4>Contents</h4>
+    <ol>
+      <li><a href="#groups">Gateway groups</a></li>
+      <li><a href="#policy-rules">Policy rules</a></li>
+      <li><a href="#kill-states">Failover States</a></li>
+      <li><a href="#failing-closed">Failing closed</a>
+        <ol>
+          <li><a href="#vpn-only-tag">A VPN-only tag</a></li>
+        </ol>
+      </li>
+      <li><a href="#dns">DNS</a></li>
+    </ol>
+  </aside>
+
   <main class="content">
     <p class="back"><a href="../#create">← Back to Create</a></p>
     <div class="eyebrow"><a href="../">WireGuard Upstream Tunnels</a> · after Create</div>
     <h1>After tunnel setup</h1>
-    <p class="lede">Create builds a tunnel and keeps it correct, but it does not decide which traffic uses it: that stays on core's pages, each linked from the Tunnel references table. A few reminders, not a rehash of the OPNsense documentation.</p>
+    <p class="lede">Your tunnel is up, but nothing uses it yet. Which traffic does is your decision, on OPNsense's own pages. The <em>Tunnel references</em> table on the plugin's page links to each of them.</p>
+    <p>The first two steps are needed. The rest makes it safer:</p>
+    <ol class="steps">
+      <li><a href="#groups">Put the tunnels in a gateway group.</a></li>
+      <li><a href="#policy-rules">Write a rule that sends traffic to the group.</a></li>
+      <li><a href="#kill-states">Let connections move when a tunnel fails.</a></li>
+      <li><a href="#vpn-only-tag">Keep that traffic off your WANs, whatever happens.</a></li>
+      <li><a href="#dns">Choose where DNS goes.</a></li>
+    </ol>
 
-    <h2>Gateway groups</h2>
-    <p>Put the tunnels' gateways in a group, tiered by preference. With two WANs, the tunnels bound to your preferred WAN take the top tiers and the other WAN's tunnels the tiers below them; a second, mirrored group prefers the other WAN. A rule then chooses its preferred WAN by choosing the group. Because the plugin forces a tunnel down with its WAN, a WAN outage moves that group's traffic to the other WAN's tunnels. With one WAN, one group tiered by tunnel is enough. IPv4 and IPv6 gateways need separate groups.</p>
+    <h2 id="groups">Gateway groups</h2>
+    <p>On <strong>System &gt; Gateways &gt; Group</strong>, put the tunnels' gateways in a group, the preferred one in tier 1. IPv4 and IPv6 gateways need groups of their own.</p>
+    <p><strong>With one WAN</strong>, one group is enough, with one tier for each tunnel.</p>
+    <p><strong>With two WANs</strong>, make two groups. In each, the tunnels of the preferred WAN come first:</p>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Group</th><th>Tier 1</th><th>Tier 2</th><th>Tier 3</th><th>Tier 4</th></tr></thead>
@@ -36,34 +61,80 @@
       </tbody>
     </table>
     </div>
-    <p>Illustrative names. The IPv6 groups mirror these with each tunnel's IPv6 gateway. The names say which WAN a tunnel rides and its position, and which WAN a group prefers, never which server is behind a tunnel. A server swap then changes no gateway, group or rule (see <a href="../#naming">Name it for its use on your firewall, not its endpoint</a>).</p>
-    <h2>Policy rules</h2>
-    <p>On each interface whose traffic should use a tunnel, a pass rule with the group as its gateway and a destination that excludes local networks: an inverted alias of your private ranges (including the tailnet and ULA ranges, if you use them) never catches local traffic, whatever the rule order. Write one rule per IP version, each naming the group of its own family; core silently disables a rule whose IP version differs from its gateway's. The rule's source must also be one of the tunnel's NAT sources (Edit), or the plugin's guard drops the untranslated traffic.</p>
-    <h2 id="failing-closed">Failing closed</h2>
-    <p>A policy rule normally fails closed. When every member of its group is down, core keeps the rule routed into tier 1, and a rule that names one tunnel gateway keeps that gateway while it is down, so the traffic dies in a dead tunnel instead of leaving by a WAN. There are two gaps, both from a disabled gateway:</p>
+    <p>A rule then chooses its WAN by choosing the group. When a WAN fails, the plugin marks its tunnels down too, and the group moves on to the other WAN's tunnels.</p>
+    <p>The IPv6 groups look the same, with each tunnel's IPv6 gateway.</p>
+    <p>The names are made up. They say which WAN a tunnel uses, not which server is behind it. So a new server changes no group and no rule: see <a href="../#naming">the name</a>.</p>
+
+    <h2 id="policy-rules">Policy rules</h2>
+    <p>On each interface whose traffic should use a tunnel, write a pass rule on <strong>Firewall &gt; Rules</strong>:</p>
     <ul>
-      <li><strong>A disabled tier 1.</strong> That fallback counts only gateways that have a status entry. A tunnel whose gateway is disabled has none, so if tier 1 is disabled while the other tiers are down, the group resolves to nothing. Core then writes the policy rule as a plain pass with no gateway, and its traffic follows the default route out of a WAN.</li>
-      <li><strong>A disabled single gateway.</strong> A rule that names one tunnel gateway instead of a group loses it once the gateway is disabled: core leaves a disabled gateway out of the rules, so the rule stays active without a gateway, and its traffic leaves by the default route.</li>
+      <li><strong>Gateway:</strong> the group.</li>
+      <li><strong>Version:</strong> one rule for IPv4 and one for IPv6, each with the group of its own version. OPNsense silently leaves out a rule whose version differs from its gateway's.</li>
+      <li><strong>Destination:</strong> everything but your own networks. Make an alias of your private ranges, and choose it with <em>Invert Destination</em>. Include your tailnet and your <code>fd00::/8</code> networks, if you have them. Local traffic is then never caught, whatever the order of your rules.</li>
+      <li><strong>Source:</strong> a network that is also one of the tunnel's NAT sources, under <a href="../#edit">Edit</a>. Otherwise the plugin's rule <a href="../#nat-only">blocks it</a>.</li>
     </ul>
-    <p><strong>Skip rules when gateway is down</strong> (Firewall: Settings: Advanced) disables a rule whose gateway or group resolves to nothing, so it covers both gaps. But it is global, applying to every rule that names a gateway, and it blocks nothing: with the rule skipped, a later rule can still pass the same traffic out of a WAN. A tag covers both gaps, blocks the traffic, and touches nothing else.</p>
+
+    <h2 id="kill-states">Failover States</h2>
+    <p>When a tunnel fails, only new connections use the next one. Open ones hang on the dead tunnel until they time out.</p>
+    <p><strong>Turn on Failover States</strong> for the tunnels' gateways, on System &gt; Gateways &gt; Configuration. OPNsense then ends those connections, and they reconnect through the next tunnel. This matters most when a whole WAN fails.</p>
+    <p><strong>Is your link jittery?</strong> If latency alone marks a gateway down, every long connection is cut each time: calls, push notifications, smart-home hubs. To prevent that:</p>
+    <ul>
+      <li>Raise the gateway's <em>Latency High Threshold</em> first. Latency above it marks the gateway down, whatever the group's trigger is.</li>
+      <li>Set the group's <em>Trigger Level</em> to <em>Member Down</em> or <em>Packet Loss</em>. Latency between the low and the high threshold then does not move the group.</li>
+    </ul>
+    <p>For the WANs themselves, <a href="../../wan-failover/">WAN Failover</a> holds a lossy one out until it is clean, and moves connections back after that.</p>
+
+    <h2 id="failing-closed">Failing closed</h2>
+    <p>What happens to your VPN traffic when every tunnel is down? Normally it stops. OPNsense keeps sending it to tier 1, where it goes nowhere, and not to a WAN.</p>
+    <p><strong>A disabled gateway is different.</strong> The traffic can then leave by a WAN in two cases:</p>
+    <ul>
+      <li><strong>In a group:</strong> the gateway in tier 1 is disabled, and all the others are down. The rule then has no gateway left, and its traffic follows the default route.</li>
+      <li><strong>In a rule with one gateway</strong> in place of a group: that gateway is disabled. The rule stays, without its gateway.</li>
+    </ul>
+    <p>A tag, as below, stops the traffic in both cases and touches nothing else.</p>
+    <p>OPNsense's own <strong>Skip rules when gateway is down</strong> (Firewall &gt; Settings &gt; Advanced) is weaker here. It applies to every rule with a gateway, and it only leaves the rule out. A later rule can still pass the same traffic out of a WAN.</p>
 
     <h3 id="vpn-only-tag">A VPN-only tag</h3>
-    <p>Every policy rule that sends traffic into a tunnel group marks it with a local tag, and one rule drops anything carrying that tag at the WANs. The tunnels themselves are unaffected: WireGuard drops the tag when it wraps a packet, so a tunnel's own encrypted traffic leaves its WAN as before. Replies to tagged traffic leave by the client's own interface, which is why only the WANs need the block. While every group resolves, the block matches nothing.</p>
-    <p>The plugin does not write this for you. The tag has to be set by your own policy rules, and a plugin that edited your rules, or tried to work out which traffic they send into a tunnel, would be the riskiest kind of firewall plugin. It takes two steps on <strong>Firewall: Rules</strong>:</p>
-    <ol>
-      <li><strong>Tag each policy rule.</strong> In every pass rule whose gateway is a tunnel group or a tunnel gateway, set <em>Set local tag</em> (an advanced field) to <code>VPN_ONLY</code>. Do it for the IPv4 and the IPv6 rule alike, and for every new policy rule you add later. A rule that already sets another tag cannot carry this one too: give it its own block rule, or use one tag for both purposes.</li>
-      <li><strong>Block the tag at the WANs, once.</strong> A rule with Action <em>Block</em>, <em>Quick</em>, Interface every WAN (for two WANs, select both), Direction <em>out</em>, Version <em>any</em>, Protocol <em>any</em>, Source and Destination <em>any</em>, <em>Match local tag</em> (an advanced field) <code>VPN_ONLY</code>, <em>Log</em> on. A rule on several interfaces is listed under core's Floating rules: place it first there, above anything that could pass the same traffic out of a WAN. With one WAN it is an ordinary rule on that WAN, evaluated after every Floating and interface-group rule, so check that none of those passes the same traffic out first.</li>
+    <p>Your policy rules mark their traffic with a tag. One more rule blocks whatever carries that tag at the WANs. While the tunnels are in use, it blocks nothing.</p>
+    <p>The plugin does not write this for you, because it would have to edit your own rules. It takes two steps on <strong>Firewall &gt; Rules</strong>, both with advanced fields:</p>
+    <ol class="steps">
+      <li><strong>Tag each policy rule.</strong> In every pass rule whose gateway is a tunnel or a tunnel group, IPv4 and IPv6, set <em>Set local tag</em> to <code>VPN_ONLY</code>, or any name that both steps use. Do the same in each one you add later.</li>
+      <li><strong>Block the tag at the WANs, once.</strong> Add this rule:
+        <ul>
+          <li>Action <em>Block</em>, with <em>Quick</em> and <em>Log</em> on</li>
+          <li>Interface: every WAN</li>
+          <li>Direction <em>out</em>, Version <em>any</em>, Protocol <em>any</em></li>
+          <li>Source and Destination <em>any</em></li>
+          <li><em>Match local tag</em> <code>VPN_ONLY</code></li>
+        </ul>
+      </li>
     </ol>
-    <p>Illustrative tag name; any name works if both steps use it. To check it on the console: <code>pfctl -sr | grep ' tag VPN_ONLY' | grep -vc route-to</code> prints <code>0</code> while every group resolves (every tagged rule still carries its gateway), and <code>pfctl -vsr</code> shows the <code>tagged VPN_ONLY</code> block at 0 packets. A count that grows on the block means a policy rule lost its gateway and the block caught what would have leaked.</p>
-    <h2>Kill states</h2>
-    <p>Turn on <strong>Failover States</strong> (core's option for killing a gateway's states) for the tunnel gateways. Failover by itself moves only new connections; existing ones stay pinned to the dead tunnel until they time out. That matters most when a WAN outage moves a group to the other WAN's tunnels. The caveat is a jittery link: if latency alone marks a gateway down, every long-lived connection (push notifications, calls, smart-home hubs) is cut each time. There, raise the gateway's Latency High Threshold before relying on Failover States: latency above it marks the gateway down whatever the group's trigger, and only a gateway marked down has its states killed. Between the low and high thresholds, a group trigger of Member Down or Packet Loss keeps a delay alone from failing the group over. For the WANs underneath, <a href="../../wan-failover/">WAN Failover</a> holds a lossy WAN out until it is clean and moves connections back once it is.</p>
-    <h2>DNS</h2>
-    <p>The tunnel carries traffic; where DNS goes is a separate design decision, and there is no single correct answer. The plugin ignores the config file's <code>DNS</code> line and changes nothing about resolution. The common choices:</p>
+    <p><strong>Where the block goes</strong> depends on your WANs:</p>
     <ul>
-      <li><strong>The firewall's resolver over a WAN</strong> (Unbound resolving directly, or forwarding over DNS-over-TLS). Household DNS never depends on a tunnel's health, and local names and blocklists work for everyone. Lookups leave from the WAN while the traffic leaves from the tunnel, so services that compare the two locations can notice the difference.</li>
-      <li><strong>The provider's resolver through a tunnel</strong>, as the firewall's upstream. DNS and traffic come from the same place and the WAN sees no lookups. But the firewall has one upstream policy for every client, so all DNS, tunnelled or not, then depends on the tunnel. The provider's resolver is usually reachable only inside a tunnel, so it needs a static route through one tunnel's gateway, which does not fail over with the group; keep a fallback upstream. <a href="../../unbound-upstream/">Unbound Upstream via Gateway</a> automates this: it follows the group's best member, falls back to Unbound's own forwarders when none is up, and can fail closed for chosen clients instead.</li>
-      <li><strong>Per network.</strong> Give the tunnelled networks a different resolver, for example a public one handed out by DHCP, so their lookups follow the same policy rule as their traffic, while other networks keep the local resolver. Local names then need their own arrangement on those networks, and any rule that redirects DNS to the firewall must exempt them.</li>
+      <li><strong>Two or more:</strong> OPNsense lists it under Floating rules. Move it to the top there, above anything that could pass the same traffic out of a WAN.</li>
+      <li><strong>One:</strong> it is an ordinary rule on that WAN, and the Floating and interface-group rules come before it. Check that none of those passes the same traffic out.</li>
     </ul>
+    <p><strong>Does a rule already set another tag?</strong> It cannot carry two. Give that tag a block rule of its own, or use one tag for both.</p>
+    <p><strong>To check it</strong>, from a shell:</p>
+<pre><code>pfctl -sr | grep ' tag VPN_ONLY' | grep -vc route-to   # 0: every tagged rule still has its gateway
+pfctl -vsr | grep -A 1 'tagged VPN_ONLY'               # the block, and the packets it has stopped</code></pre>
+    <p>If the block's packets grow, a policy rule has lost its gateway, and the block has caught what would have left by a WAN.</p>
+    <p>The tunnels are not affected. WireGuard drops the tag when it encrypts a packet, so the tunnel's own traffic leaves its WAN as before.</p>
+
+    <h2 id="dns">DNS</h2>
+    <p>The tunnel carries traffic. Where your DNS goes is a separate choice, and the plugin changes nothing about it. It also ignores the <code>DNS</code> line in your provider's file. These are the common choices:</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>DNS goes</th><th>Good</th><th>Keep in mind</th></tr></thead>
+      <tbody>
+        <tr><td><strong>From the firewall over a WAN</strong></td><td>It never depends on a tunnel. Local names and blocklists work for everyone.</td><td>Lookups and traffic come from two places, and a service can notice that.</td></tr>
+        <tr><td><strong>From the firewall through a tunnel</strong>, to the provider's resolver</td><td>Lookups and traffic come from the same place. The WAN sees no lookups.</td><td>All clients' DNS then depends on the tunnel, also for those that do not use it.</td></tr>
+        <tr><td><strong>From each network by itself</strong>, for example to a public resolver handed out by DHCP</td><td>The lookups follow the same rule as the traffic. Other networks keep the firewall's resolver.</td><td>Local names need an arrangement of their own there. A rule that redirects DNS to the firewall must leave these networks out.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>For the second one, <a href="../../unbound-upstream/">Unbound Upstream via Gateway</a> does the work. It follows the best tunnel of the group and falls back when none is up. For clients that you choose, it can stop DNS instead.</p>
+    <p>By hand it needs a static route through one tunnel, which does not move with the group, so keep a second resolver as a fallback.</p>
 
     <p class="back"><a href="../#create">← Back to Create</a></p>
   </main>

@@ -23,107 +23,106 @@
     <h4>Contents</h4>
     <ol>
       <li><a href="#why">Why this plugin</a></li>
-      <li><a href="#how">How it works</a>
-        <ol>
-          <li><a href="#decides">How it decides</a></li>
-          <li><a href="#connections">Moving connections</a></li>
-        </ol>
-      </li>
+      <li><a href="#how">How it works</a></li>
+      <li><a href="#configuration">Configuration</a></li>
       <li><a href="#look-first">Look before it acts</a></li>
-      <li><a href="#settings">Settings</a></li>
-      <li><a href="#cli">Command line</a></li>
+      <li><a href="#connections">Moving connections</a></li>
+      <li><a href="#working">Is it working?</a></li>
+      <li><a href="#uninstall">Upgrade and uninstall</a></li>
       <li><a href="#source">Source and install</a></li>
+      <li><a href="reference/">Reference</a></li>
     </ol>
   </aside>
 
   <main class="content">
     <div class="eyebrow">OPNsense plugin · os-wan-failover 1.9</div>
     <h1>WAN Failover</h1>
-    <p class="lede">Decides when an IPv4 WAN leaves service and when it comes back, moves connections to the right WAN in both directions, and restarts Tailscale only when the default route really changed.</p>
+    <p class="lede">Takes a lossy IPv4 WAN out of service, brings it back only once it is clean, and moves your connections to the right WAN both ways.</p>
 
     <h2 id="why">Why this plugin</h2>
     <p><strong>A guardrail for your WANs.</strong> A lossy WAN goes out of service, and comes back only once it is clean.</p>
-    <p>Core's gateway monitor marks a WAN down when its loss crosses the gateway's threshold, and up again as soon as the reading drops back under it. On a link that drops packets in bursts, that has three effects:</p>
+    <p>OPNsense marks a WAN down when its loss crosses a threshold, and up again as soon as the loss is back under it. On a link that drops packets in bursts, that has three effects:</p>
     <ul>
-      <li><strong>Flapping.</strong> The WAN leaves, returns while still lossy, and leaves again. Every change re-elects the default route.</li>
-      <li><strong>Connections on the wrong WAN.</strong> pf keeps a connection on the path it was created on. One on the failed WAN stays pinned to it, and one opened during the outage stays on the other WAN after the preferred one recovers.</li>
+      <li><strong>Flapping.</strong> The WAN leaves, returns while it is still lossy, and leaves again. Each change moves the default route.</li>
+      <li><strong>Connections on the wrong WAN.</strong> A connection stays on the WAN it started on. After a failover, some hang on the failed WAN. After the recovery, others stay on the backup.</li>
       <li><strong>Tailscale on the old path</strong>, until it reconnects.</li>
     </ul>
-    <p>Core can end those connections with each gateway's <em>Failover States</em> and <em>Failback States</em> options. They are off by default, and they end every connection of the gateway at once, on every change.</p>
+    <p>OPNsense can end those connections itself, with <em>Failover States</em> and <em>Failback States</em> on each gateway. They are off by default, and they end every connection of the gateway at once, on every change.</p>
 
     <h2 id="how">How it works</h2>
-    <p>The plugin judges each WAN and writes the result as core's own <em>Force down</em> flag on the WAN's gateway. Core does the rest: its gateway groups and its default route leave a gateway that is forced down, and take it back when the flag is gone. It manages IPv4 WANs, and leaves IPv6 gateways to core.</p>
     <ul>
-      <li><strong>When it runs.</strong> Every minute, on every gateway monitor alarm and after a configuration change. A separate step runs early in each boot, before routing starts: it releases the holds of the boot before.</li>
-      <li><strong>What it reads.</strong> The saved gateways and gateway groups, the loss that core's gateway monitor (dpinger) reports for each WAN, the WAN interface's link and IPv4 address, and the default route in use. To move connections it also reads pf's states and the rules they belong to.</li>
-      <li><strong>What it writes.</strong> In the configuration, only the <em>Force down</em> flag and a record of the hold, in one save. It adds no firewall rules. What it has judged so far is in <code>/var/db/wanfailover</code>.</li>
-      <li><strong>No monitor restarts.</strong> Core's gateway watcher is told to read the flag again, so a hold or a release leaves every gateway's monitor running, with what it has measured. If the watcher cannot take the change, core's full routing configuration runs instead. That restarts the monitors, and the log says so.</li>
-      <li><strong>A contract with core.</strong> Each run checks the parts of core that it relies on. When a core update changes one, the page and the log name it and the plugin stops what depends on it: it takes no new hold, and it releases its holds when it can no longer judge the WANs.</li>
-      <li><strong>Turned off or removed.</strong> Turned off, it releases its holds at once and its minute job goes. Removing the package does the same and also deletes its state. The settings stay in the configuration. An upgrade keeps the holds and the state.</li>
+      <li><strong>It judges each WAN</strong> every minute and on every gateway alarm, from the loss that OPNsense's own gateway monitor measures.</li>
+      <li id="decides"><strong>It takes a bad WAN out</strong> by setting <em>Mark Gateway as Down</em> on its gateway. OPNsense does the rest: its gateway groups and the default route leave that WAN.</li>
+      <li><strong>It brings the WAN back</strong> once a full monitor window shows no loss at all.</li>
+      <li><strong>It never takes the last WAN out.</strong> A hold needs another WAN that works, and ends at once when that one fails.</li>
+      <li><strong>It touches only its own holds.</strong> A gateway that you forced down stays down until you release it.</li>
+      <li><strong>It adds no firewall rules.</strong> In your configuration it writes only <em>Mark Gateway as Down</em> and a record of the hold.</li>
     </ul>
+    <p>It manages IPv4 WANs, and leaves IPv6 gateways to OPNsense. More in <a href="reference/#how">How it works in detail</a>.</p>
 
-    <h3 id="decides">How it decides</h3>
-    <ul>
-      <li><strong>Out.</strong> A WAN is held with core's <em>Force down</em>, while another WAN is usable, when one of these is true:
-        <ul>
-          <li>Its loss over a full monitor window is above the gateway's own low-loss threshold, or it is hard down. Core only warns at that threshold, and marks the gateway down above the high one.</li>
-          <li>Its monitor has just started, and the probes lost so far are already enough for the high threshold.</li>
-          <li>Its monitor has given no reading for three minutes.</li>
-          <li>Its link is down: no carrier, or no IPv4 address. It is held for as long as that lasts.</li>
-        </ul>
-        Set the loss thresholds and the monitor's time period for each gateway on System &gt; Gateways &gt; Configuration.</li>
-      <li><strong>Back.</strong> A held WAN is released only when a settled monitor window shows no loss at all, not merely loss under the threshold.</li>
-      <li><strong>Never both.</strong> A hold needs a usable alternative, and every hold is released at once on positive evidence that the alternative failed.</li>
-      <li><strong>Boot.</strong> A reboot releases the holds the plugin took before routing starts. If writing that release fails, the first evaluation releases them instead. If the plugin's own state cannot be read at boot, it cannot prove the holds are its own, releases none and logs that; release the WAN on System &gt; Gateways.</li>
-      <li><strong>Only its own holds.</strong> Each hold is recorded with the boot that took it, saved together with <em>Force down</em> in one config write, outside the settings where the settings API cannot change it. Only a hold that record proves is ever released: a gateway you forced down by hand, or one a restored backup brings back forced down, stays down until you untick <em>Force down</em>.</li>
-    </ul>
-
-    <h3 id="connections">Moving connections</h3>
-    <p><strong>On a hold</strong>, the states routed via that WAN's gateway and interface are killed, so its connections reconnect over the other WAN at once instead of timing out.</p>
-    <p><strong>On recovery</strong>, the connections that prefer the recovered WAN are ended, so they reconnect through it. A connection prefers a WAN by its rule's gateway or gateway-group tier, or otherwise by the default route. It is ended only once the firewall already routes it there.</p>
-    <p>The <strong>failback delay</strong> (10 minutes by default) makes that wait until the WAN has read clean for that long. Any loss restarts the wait, and a WAN that is held again never gets them back. <strong>Fail back now</strong> on the page ends the wait.</p>
-    <p><strong>Tailscale</strong> is restarted when the IPv4 default route moves to another gateway and stays there, or comes back after there was none, so it reconnects on the new path. It is not restarted while the default route stays where it was.</p>
+    <h2 id="configuration">Configuration</h2>
+    <p>You need two WANs whose gateways are saved and monitored. OPNsense does not store the gateway of a WAN with DHCP until you save it once: open it on <strong>System &gt; Gateways &gt; Configuration</strong>, clear <em>Disable Gateway Monitoring</em>, enter a <em>Monitor IP</em>, select Save, then Apply.</p>
+    <p>Then, on <strong>System &gt; Gateways &gt; WAN Failover</strong>:</p>
+    <ol class="steps">
+      <li>Turn on <strong>Enable</strong>. Leave <strong>Dry run</strong> on for now.</li>
+      <li>Choose your WANs under <strong>WAN gateways</strong>.</li>
+      <li>Leave the rest as it is, and select <strong>Apply</strong>.</li>
+    </ol>
+    <p id="settings">Nothing has changed yet: in dry run the plugin only decides and logs. Go on with the next section. Every setting is explained in <a href="reference/#settings">the reference</a>.</p>
 
     <h2 id="look-first">Look before it acts</h2>
-    <p>Dry run is on after the installation. The plugin then decides as it would for real and writes it to its log, but holds nothing, ends no connection and restarts nothing.</p>
+    <p>In dry run the plugin decides as it would for real and writes it to its log. It holds nothing, ends no connection and restarts nothing.</p>
     <ol class="steps">
-      <li><strong>Turn it on, in dry run.</strong> On <strong>System &gt; Gateways &gt; WAN Failover</strong>, select your WAN gateways, leave Dry run on, turn Enable on and select Apply.</li>
-      <li><strong>Check that it can judge each WAN.</strong> The table on the page shows each gateway's status, loss and judgement, and the notes above it name what is in the way. <code>configctl wanfailover holds</code> prints the same as JSON.</li>
+      <li><strong>Check that it can judge each WAN.</strong> The table on the page should show both, with a loss figure. A note above it names <a href="reference/#notes">what is in the way</a>.</li>
       <li><strong>Let a WAN fail.</strong> Wait for a lossy spell, or unplug one WAN while the other is up. The table then shows it as <em>held (dry run, simulated)</em>.</li>
-      <li><strong>Read what it would have done.</strong> Open <strong>System &gt; Gateways &gt; WAN Failover Log</strong> and look for the lines that start with <code>[dry]</code>, for example (<code>unavailable</code> in place of <code>bad</code> for an unplugged WAN):
+      <li><strong>Read what it would have done.</strong> Open <strong>System &gt; Gateways &gt; WAN Failover Log</strong> and look for the lines that start with <code>[dry]</code>:
 <pre><code>[dry] hold WAN_A: bad, alternative WAN_B
 [dry] release WAN_A: loss-free
 [dry] failback-pending WAN_A (after 10 min of clean readings)
 [dry] failback WAN_A would kill 42 states, spare 310 flows</code></pre>
-      If it holds a WAN too early or too late, change the loss thresholds of that gateway on System &gt; Gateways &gt; Configuration.</li>
-      <li><strong>Switch on.</strong> Turn Dry run off and select Apply. From then on a hold is real, and it <a href="#connections">ends the connections</a> on that WAN.</li>
+      For an unplugged WAN the first line says <code>unavailable</code> in place of <code>bad</code>.</li>
+      <li><strong>Too early or too late?</strong> Change that gateway's <em>Packet Loss Low Threshold</em> on System &gt; Gateways &gt; Configuration. For a monitor that has just started, the <em>High</em> one counts.</li>
+      <li><strong>Switch on.</strong> Turn off <strong>Dry run</strong> and select Apply. From now on a hold is real, and it <a href="#connections">ends the connections</a> on that WAN.</li>
     </ol>
-    <p><strong>To back out</strong>, turn Dry run on again, or Enable off, and select Apply. Either releases the WANs the plugin holds. <strong>Release holds</strong> on the page does it without changing a setting, and a WAN released that way is not held again until its loss is back under the threshold.</p>
+    <p><strong>To back out:</strong></p>
+    <ul>
+      <li><strong>Stop it acting:</strong> turn on Dry run, or turn off Enable, and select Apply. Either releases the WANs it holds.</li>
+      <li><strong>Only release a WAN now:</strong> select <strong>Release holds</strong>. It is not held again until its loss is back under the threshold.</li>
+    </ul>
 
-    <h2 id="settings">Settings</h2>
-    <p>On <strong>System &gt; Gateways &gt; WAN Failover</strong>, with its log under <strong>WAN Failover Log</strong>.</p>
+    <h2 id="connections">Moving connections</h2>
+    <ul>
+      <li><strong>When a WAN goes out</strong>, its connections are ended, so they reconnect over the other WAN at once instead of timing out.</li>
+      <li><strong>When it is back</strong>, the plugin waits until it has been clean for 10 minutes, the <em>failback delay</em>. Any loss starts the wait again. Then it ends the connections that belong on that WAN, and they reconnect through it.</li>
+      <li><strong>Which ones belong there</strong> is what your own rules say: the gateway or gateway group of the rule, or else the default route.</li>
+      <li><strong>Do not want to wait?</strong> Select <strong>Fail back now</strong>.</li>
+      <li><strong>Tailscale</strong> is restarted only when the IPv4 default route has really moved to another WAN, so that it reconnects there.</li>
+    </ul>
+    <p>More in <a href="reference/#connections">Moving connections in detail</a>.</p>
+
+    <h2 id="working">Is it working?</h2>
+    <p>The table on <strong>System &gt; Gateways &gt; WAN Failover</strong> shows each WAN now:</p>
     <div class="table-wrap">
     <table>
-      <thead><tr><th>Setting</th><th>What it does</th><th>Normally</th></tr></thead>
+      <thead><tr><th>Held</th><th>What it means</th></tr></thead>
       <tbody>
-        <tr><td>Enable</td><td>Hold, release, move connections and restart Tailscale as above. Off releases every hold at once.</td><td>On</td></tr>
-        <tr><td>Dry run</td><td>Decide and log only: nothing is held, killed or restarted. See <a href="#look-first">Look before it acts</a>.</td><td>On by default; off once you trust it</td></tr>
-        <tr><td>WAN gateways</td><td>The IPv4 gateways to manage, normally the two WANs. Only saved gateways are listed: save an automatic gateway once on System &gt; Gateways &gt; Configuration to select it. It must be enabled and monitored, or Save refuses it. If that changes later, the page and the log name the WAN. Until the plugin can judge it again, it never backs a hold of the other WAN.</td><td>Both WANs</td></tr>
-        <tr><td>Move connections back</td><td>End the connections that prefer a recovered WAN so they reconnect through it.</td><td>On</td></tr>
-        <tr><td>Failback delay (minutes)</td><td>How long a recovered WAN must read clean before connections move back. 0 moves them as soon as the WAN is released.</td><td>10</td></tr>
-        <tr><td>Restart Tailscale</td><td>Restart tailscaled on a real IPv4 default-route change.</td><td>On with Tailscale</td></tr>
+        <tr><td>in service</td><td>The plugin does not hold this WAN.</td></tr>
+        <tr><td>held</td><td>The plugin has taken it out. It comes back once a full monitor window shows no loss.</td></tr>
+        <tr><td>held (dry run, simulated)</td><td>Dry run is on. The plugin would have taken it out, and has not.</td></tr>
+        <tr><td>forced down (not by this plugin)</td><td>You, or a restored backup, forced it down. Only you can release it: clear <em>Mark Gateway as Down</em> on System &gt; Gateways &gt; Configuration.</td></tr>
       </tbody>
     </table>
     </div>
+    <p><strong>Failback</strong> shows how long the connections still wait. What happened before is in the <strong>WAN Failover Log</strong>.</p>
 
-    <h2 id="cli">Command line</h2>
-<pre><code>configctl wanfailover holds          # JSON: each WAN's reading and judgement, whether it is held, any failback wait
-configctl wanfailover status         # whether the plugin's minute job is installed
-configctl wanfailover failback_now   # end the failback delay
-configctl wanfailover release        # release every hold now</code></pre>
+    <h2 id="uninstall">Upgrade and uninstall</h2>
+    <p>An upgrade keeps the holds and what the plugin has measured. Removing the package releases its holds and deletes its state. The settings stay in the configuration.</p>
 
     <h2 id="source">Source and install</h2>
     <p>Install it from the LegoTypes repository: see <a href="../install/">Install</a>. Source: <a href="https://github.com/LegoTypes/plugins/tree/main/net/wan-failover">LegoTypes/plugins, <code>net/wan-failover</code></a>. What changed in each version: <a href="https://github.com/LegoTypes/plugins/blob/main/net/wan-failover/pkg-descr">Changelog</a>. What is proven before a release, and how to run the tests: <a href="https://github.com/LegoTypes/plugins/blob/main/net/wan-failover/TESTING.md">Testing</a>.</p>
+
+    <h2 id="reference">Reference</h2>
+    <p id="cli">Everything else is on <a href="reference/">the reference page</a>: <a href="reference/#settings">settings</a>, <a href="reference/#decides">when a WAN goes out and comes back</a>, <a href="reference/#notes">the page's notes</a> and <a href="reference/#cli">the command line</a>.</p>
   </main>
 </div>
 

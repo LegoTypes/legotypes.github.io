@@ -114,8 +114,8 @@ th { font-weight: 600; background: var(--surface); }
 .card h3 { margin: 0 0 0.35rem; font-size: 1rem; }
 .card p { margin: 0; font-size: 0.93rem; color: var(--muted); }
 .steps { counter-reset: step; list-style: none; padding: 0; }
-.steps li { counter-increment: step; position: relative; padding-left: 2.2rem; margin: 0.45rem 0; }
-.steps li::before { content: counter(step); position: absolute; left: 0; top: 0.1rem; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--code-bg); color: var(--muted); font-size: 0.8rem; font-weight: 600; display: flex; align-items: center; justify-content: center; }
+.steps > li { counter-increment: step; position: relative; padding-left: 2.2rem; margin: 0.45rem 0; }
+.steps > li::before { content: counter(step); position: absolute; left: 0; top: 0.1rem; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--code-bg); color: var(--muted); font-size: 0.8rem; font-weight: 600; display: flex; align-items: center; justify-content: center; }
 .trap { color: var(--bad); font-weight: 600; }
 .yes { color: var(--ok); font-weight: 600; }
 .tag { display: inline-block; font-size: 0.75rem; font-weight: 600; padding: 0.05rem 0.45rem; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }

@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MAC Alias Cache: reference</title>
+<meta name="description" content="What the MAC Alias Cache plugin for OPNsense shows, what a flush does, and how it adds addresses from the neighbor table.">
+<link rel="stylesheet" href="../../assets/site.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="inner">
+    <a class="brand" href="../../">LegoTypes CommonSense</a>
+    <nav>
+      <a href="../">MAC Alias Cache</a>
+      <a href="../../install/">Install</a>
+    </nav>
+  </div>
+</header>
+
+<div class="page with-toc">
+  <aside class="toc" aria-label="Contents">
+    <h4>Contents</h4>
+    <ol>
+      <li><a href="#page">What the page shows</a></li>
+      <li><a href="#flush">The flush</a>
+        <ol>
+          <li><a href="#flush-refuses">When it refuses</a></li>
+          <li><a href="#quiet-device">A device that is in use but not reported</a></li>
+        </ol>
+      </li>
+      <li><a href="#neighbors">Addresses from the neighbor table</a>
+        <ol>
+          <li><a href="#why-missing">Why host discovery misses some</a></li>
+          <li><a href="#expect">What to expect</a></li>
+          <li><a href="#warnings">When the page warns</a></li>
+        </ol>
+      </li>
+      <li><a href="#how">How it works in detail</a></li>
+      <li><a href="#cli">Command line</a></li>
+    </ol>
+  </aside>
+
+  <main class="content">
+    <p class="back"><a href="../">← Back to the guide</a></p>
+    <div class="eyebrow"><a href="../">MAC Alias Cache</a> · os-mac-alias-cache 1.4</div>
+    <h1>Reference</h1>
+    <p class="lede">For looking things up. To use the plugin, start with <a href="../">the guide</a>.</p>
+
+    <h2 id="page">What the page shows</h2>
+    <p>On <strong>Firewall &gt; Diagnostics &gt; MAC Alias Cache</strong>, one row for each MAC alias:</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Column</th><th>What it is</th></tr></thead>
+      <tbody>
+        <tr><td>Entries</td><td>The MACs, or beginnings of MACs, in the alias.</td></tr>
+        <tr><td>Nested by</td><td>The aliases that contain this one.</td></tr>
+        <tr><td>pf entries</td><td>How many addresses the firewall matches for it now.</td></tr>
+        <tr><td>Matching MACs</td><td>How many devices match its entries.</td></tr>
+        <tr><td>Oldest cache age</td><td>How long ago the oldest of its devices was last refreshed in the cache.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>Select a row to see each device with its addresses. An address without a mark is in the cache and reported now. The marks mean:</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Mark</th><th>What it means</th></tr></thead>
+      <tbody>
+        <tr><td><em>(cached only — removed by a flush)</em></td><td>Host discovery does not report it now. It is still in the alias.</td></tr>
+        <tr><td><em>(current, not yet cached)</em></td><td>Host discovery reports it now. OPNsense has not taken it over yet.</td></tr>
+        <tr><td><em>(from the neighbor table)</em></td><td>The plugin has added it.</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h2 id="flush">The flush</h2>
+    <p><strong>Flush &amp; rebuild</strong> does this, under OPNsense's own lock for alias updates, one flush at a time:</p>
+    <ol>
+      <li>It reads the hosts that host discovery reports now, and checks each MAC and address.</li>
+      <li>It replaces the cache with them. With <a href="#neighbors">the neighbor setting</a> on, the addresses that are still in the neighbor table are kept.</li>
+      <li>It marks every MAC alias as expired. OPNsense then fills them again, and every alias that contains one.</li>
+      <li>It empties the pf table of an alias that has no address left.</li>
+    </ol>
+    <p>An address that host discovery still reports stays. How long it keeps one is set with <em>Expire/cleanup IPv4</em> and <em>Expire/cleanup IPv6</em> on <strong>Interfaces &gt; Hostwatch &gt; Settings</strong>.</p>
+
+    <h3 id="flush-refuses">When it refuses</h3>
+    <p>It then changes nothing, and the page says why:</p>
+    <ul>
+      <li>The list of hosts cannot be read, or is empty. OPNsense would otherwise empty every MAC alias.</li>
+      <li>An OPNsense update has changed a file the plugin relies on.</li>
+      <li>Another flush or alias update is running, or a flush ran less than 10 seconds ago.</li>
+      <li>Your user may only read.</li>
+    </ul>
+
+    <h3 id="quiet-device">A device that is in use but not reported</h3>
+    <p>Host discovery learns addresses from ARP and NDP, the messages with which devices look each other up. A device that already knows the firewall's address does not send them, even while it is busy. The plugin does not probe devices.</p>
+    <p>So an address can be in use and still be marked as cached only. After a flush, rules on the alias miss it until host discovery reports it.</p>
+
+    <h2 id="neighbors">Addresses from the neighbor table</h2>
+    <h3 id="why-missing">Why host discovery misses some</h3>
+    <p>Host discovery records an IPv6 address when it sees a device send a neighbor solicitation or advertisement <em>from</em> it. A device can answer for its privacy address from its stable address. The privacy address then gets no entry, although the device opens connections from it.</p>
+    <p><strong>Promiscuous mode</strong> helps because the network card then also passes the probe that a device sends before it uses a new address. Host discovery records the address from that probe (<a href="https://github.com/opnsense/hostwatch/issues/39">opnsense/hostwatch#39</a>).</p>
+    <p><strong>The plugin's setting</strong> takes the missing addresses from the kernel's neighbor table instead. With host discovery off it is not needed: OPNsense then reads that table itself.</p>
+
+    <h3 id="expect">What to expect</h3>
+    <ul>
+      <li><strong>A new address</strong> is in its alias within about 90 seconds after the firewall first resolved it. It takes three minutes in the rare minute in which OPNsense skips an alias that it has just filled. A connection that was opened earlier keeps the rule it matched.</li>
+      <li><strong>An old address</strong> stays up to 12 hours after it left the neighbor table, as long as OPNsense's cache keeps it. A flush drops it at once, and keeps the ones that are still in the table.</li>
+      <li><strong>An alias with an update frequency</strong> gains and loses these addresses at that frequency, not each minute.</li>
+      <li><strong>After a restart of the firewall</strong> the cache and the neighbor table are empty. An address is back in its alias once its device has talked again and both updates have run.</li>
+      <li><strong>At most 32 addresses</strong> for one MAC, and 1024 in all, are added. The ones that are in the neighbor table now come first, and the page counts those left out.</li>
+      <li><strong>A neighbor table of more than about 6,000 entries</strong> counts as unreadable, and nothing is added.</li>
+    </ul>
+
+    <h3 id="warnings">When the page warns</h3>
+    <ul>
+      <li>The update has failed for ten minutes. The warning gives the reason.</li>
+      <li>No update has completed for two hours. Check that cron is running.</li>
+      <li>OPNsense no longer takes such addresses over from the cache.</li>
+      <li>The limit of 32 or 1024 kept addresses out. A device with that many is unusual, so check it.</li>
+    </ul>
+
+    <h2 id="how">How it works in detail</h2>
+    <p>OPNsense keeps the addresses of every MAC in one cache file, and fills each MAC alias from it. A device that is still seen is refreshed there. One that is no longer reported keeps its last addresses for up to 12 hours: it left, moved to an interface that host discovery does not watch, or its record expired.</p>
+    <p>The plugin corrects that cache and lets OPNsense do the rest.</p>
+    <ul>
+      <li><strong>What it reads.</strong> Host discovery's list of hosts, the applied alias definitions, the cache, and the pf tables of the aliases. With the neighbor setting on, also the kernel's IPv6 neighbor table.</li>
+      <li><strong>The minute job.</strong> It runs at second 30, between two of OPNsense's own alias updates. It works only while its setting and host discovery are on. It adds the missing addresses to the cache, and OPNsense's next update puts them in the aliases.</li>
+      <li><strong>A minute with nothing to do.</strong> When nothing has changed, the job writes nothing. With the setting off and none of its addresses left in the cache, it reads no file of OPNsense's, runs no program and takes no lock.</li>
+      <li><strong>What it writes.</strong> The cache, the expiry marks of the MAC aliases, and its own records in <code>/var/run/macaliascache</code>. In the configuration it has its one setting, and only Apply writes it. It does nothing at a boot or a filter reload.</li>
+      <li><strong>Turned off or removed.</strong> The addresses that it added leave the cache at once, and the aliases at OPNsense's next update. Removing the package also deletes its records.</li>
+    </ul>
+    <p>OPNsense's own issue for the 12 hours, <a href="https://github.com/opnsense/core/issues/10114">opnsense/core#10114</a>, was closed without a fix. If an OPNsense update changes how the cache works, the page says so.</p>
+
+    <h2 id="cli">Command line</h2>
+    <p>From a shell, as root:</p>
+<pre><code>configctl macaliascache status      # JSON: the same as the page
+configctl macaliascache flush       # flush and rebuild now
+configctl macaliascache neighbors   # run one update from the neighbor table</code></pre>
+
+    <p class="back"><a href="../">← Back to the guide</a></p>
+  </main>
+</div>
+
+<footer class="site-footer">
+  <div class="inner">LegoTypes · <a href="https://github.com/LegoTypes">github.com/LegoTypes</a></div>
+</footer>
+</body>
+</html>

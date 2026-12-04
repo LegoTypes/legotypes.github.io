@@ -395,9 +395,9 @@
           <li>asks for a filter reload when the rules in pf are not the ones the tunnels need now. That is how a change on one of core's pages takes effect without an Apply here.</li>
         </ul>
       </li>
-      <li><strong>Gateway health, four times a minute.</strong> The <a href="#health">health mirror</a> reads core's gateway status and sets or clears <em>Force down</em> on the tunnels' gateways. It is the only part that changes the configuration without being asked.</li>
+      <li><strong>Gateway health, four times a minute.</strong> The <a href="#health">health mirror</a> reads core's gateway status and sets or clears <em>Mark Gateway as Down</em> on the tunnels' gateways. It is the only part that changes the configuration without being asked.</li>
       <li><strong>What it keeps on disk.</strong> The last rules and what it has added are in <code>/var/db/wgclienttunnels</code> and <code>/var/run/wgclienttunnels</code>. It logs to core's WireGuard log.</li>
-      <li><strong>Turned off.</strong> With <em>Enable</em> off, the rules and the clamp go, and so do the tunnels' IPv6 addresses and routes that the plugin added. Nothing is watched or repaired any more. A gateway that the health mirror holds down at that moment stays down: untick <em>Force down</em> on System &gt; Gateways if you want to use it. The tunnels themselves keep running, since they are core configuration.</li>
+      <li><strong>Turned off.</strong> With <em>Enable</em> off, the rules and the clamp go, and so do the tunnels' IPv6 addresses and routes that the plugin added. Nothing is watched or repaired any more. A gateway that the health mirror holds down at that moment stays down: untick <em>Mark Gateway as Down</em> on System &gt; Gateways if you want to use it. The tunnels themselves keep running, since they are core configuration.</li>
       <li><strong>Removed.</strong> Uninstalling also releases the gateways it holds and deletes what it kept on disk. An IPv6 gateway stays forced down when the plugin cannot tell that its IPv4 tunnel is healthy, and the WireGuard log names it. The rules leave pf at the next filter reload. An upgrade keeps everything.</li>
     </ul>
 
