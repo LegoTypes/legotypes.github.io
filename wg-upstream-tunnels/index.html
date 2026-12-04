@@ -10,7 +10,7 @@
 <body>
 <header class="site-header">
   <div class="inner">
-    <a class="brand" href="../">LegoTypes</a>
+    <a class="brand" href="../">LegoTypes CommonSense</a>
     <nav>
       <a href="../install/">Install</a>
       <a href="https://github.com/LegoTypes/plugins/tree/main/net/wg-client-tunnels">Source</a>
@@ -59,6 +59,7 @@
     </div>
 
     <h2 id="why">Why this plugin</h2>
+    <p><strong>A blueprint with guardrails.</strong> The blueprint builds the whole tunnel from your provider's file, every piece in the right order. The guardrails stop it from connecting over another WAN or becoming the default route, and tell you when someone changes a piece by hand.</p>
     <p>Running a VPN provider as an <em>upstream</em>, a gateway that selected LANs are policy-routed through while the firewall itself keeps using its native WANs, is a well-trodden OPNsense setup. It is also one of the most fiddly: each tunnel is eight separate objects on eight core pages, applied in an order core does not enforce. Most of the ways it goes wrong are silent. Traffic keeps flowing, every status page reads green, and it is flowing somewhere you did not intend.</p>
     <div class="cards">
       <div class="card"><h3>Wrong WAN, silently</h3><p>A handshake sent before the endpoint route exists leaves by the default WAN, and WireGuard keeps that source address for good.</p></div>
@@ -168,10 +169,22 @@
     <p>If an apply does not complete, the tunnel shows <code>apply-pending</code> and the record remembers which apply it still needs. The row's Apply button runs that apply (Create's own reruns as the tunnel apply, restart included, and an interface MTU override raises the lighter ones to it), and an Edit made meanwhile runs it too when it is the stronger one. Only a complete apply of at least that kind, started against that record, clears it.</p>
 
     <h2 id="other-actions">Rebind, Adopt, Stop managing, Remove</h2>
-    <p><strong>Rebind</strong> binds a tunnel that no route ties to a WAN (<code>unbound</code>): one you have just adopted, or one whose endpoint changed on the core pages so its route no longer matches. It writes a <code>/32</code> or <code>/128</code> to the current endpoint via the chosen WAN, which must have a <a href="#saved-gateway">saved gateway</a>, optionally deletes the stale route with its kernel route, and restarts the tunnel. An unbound tunnel has neither of the plugin's block rules, so Rebind shows a preview first, which also names the rules that start with the route and whether they block or only log.</p>
+    <p><strong>Rebind</strong> ties a tunnel to a WAN. Use it when the row shows <code>unbound</code>: you have just adopted the tunnel, or its endpoint was changed on the core pages. Rebind:</p>
+    <ul>
+      <li>adds a route to the tunnel's endpoint through the WAN you choose, which must have a <a href="#saved-gateway">saved gateway</a>;</li>
+      <li>deletes a route left over from an old endpoint, if you select one;</li>
+      <li>restarts the tunnel.</li>
+    </ul>
+    <p>The plugin's block rules for the tunnel start with that route. The preview names them first, and says whether they block or only log.</p>
     <p><strong>Adopt</strong> brings an existing WireGuard instance under management. The tunnel's own configuration does not change, but the plugin's firewall rules and the rest of its upkeep start for it. Its dialog says what to do next: see <a href="#adopting-existing-tunnels">Adopting existing tunnels</a>.</p>
     <p><strong>Stop managing</strong> is the inverse of Adopt. The plugin's rules and upkeep end, and the tunnel stays: see <a href="#stop-managing">Backing out</a>.</p>
-    <p><strong>Remove</strong> deletes the tunnel and everything it owns, but refuses, changing nothing, while any gateway group, rule, port forward, NAT, static route, interface, interface group, bridge, GRE/GIF tunnel, virtual IP or system DNS server setting still references its gateways or interface. To keep the tunnel, use Stop managing.</p>
+    <p><strong>Remove</strong> deletes the tunnel and everything it owns. It refuses, and changes nothing, while something else still uses the tunnel's gateways or interface:</p>
+    <ul>
+      <li>a gateway group, static route or system DNS server setting;</li>
+      <li>a firewall rule, port forward or NAT rule;</li>
+      <li>an interface, interface group, bridge, GRE/GIF tunnel or virtual IP.</li>
+    </ul>
+    <p>To keep the tunnel, use Stop managing.</p>
 
     <h2 id="adopting-existing-tunnels">Adopting existing tunnels</h2>
     <p>You can hand the plugin a WireGuard tunnel that you built by hand, look at its firewall rules before they block anything, and take the tunnel back.</p>

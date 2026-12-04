@@ -10,7 +10,7 @@
 <body>
 <header class="site-header">
   <div class="inner">
-    <a class="brand" href="../">LegoTypes</a>
+    <a class="brand" href="../">LegoTypes CommonSense</a>
     <nav>
       <a href="../install/">Install</a>
       <a href="https://github.com/LegoTypes/plugins/tree/main/dns/unbound-upstream">Source</a>
@@ -25,6 +25,7 @@
     <p class="lede">Sends Unbound's internet lookups to a resolver inside your VPN tunnels, through the best member of a gateway group, and switches with the group. When no tunnel is up, Unbound falls back to its own forwarders, or chosen clients fail closed.</p>
 
     <h2 id="why">Why this plugin</h2>
+    <p><strong>A guardrail for your DNS.</strong> Lookups follow your VPN tunnels, and the clients you choose never fall back outside them.</p>
     <p>A VPN provider usually runs a resolver inside its tunnels, and policy routing sends your clients' traffic through them. Unbound's own queries do not follow: it recurses, or forwards to the fixed servers set under Query Forwarding or DNS over TLS, and either way its queries leave by the firewall's default route, the WAN. Pointing Unbound's forwarders at the provider's resolver by hand breaks whenever the tunnel it is reached through goes down, and nothing switches it to another tunnel or back.</p>
     <p>The plugin makes the tunnels' gateway group decide. While the group has a usable member, Unbound's root zone forwards to that member's resolver, reached by a host route through that member's tunnel and kept off the WANs by a firewall rule. When the best member changes, so does the route. When none is usable, the root zone returns to Unbound's own forwarders (Query Forwarding or DNS over TLS), or to recursion, without flushing the cache. Either way, those lookups leave by the WAN. For clients whose lookups must only ever go through a tunnel, the plugin can withhold the fallback: while no tunnel is usable, the interfaces and networks you choose get <code>REFUSED</code> for internet names rather than an answer from outside the tunnels, and resolve again once a tunnel is back (see <a href="#fail-closed">Failing closed</a>).</p>
 

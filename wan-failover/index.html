@@ -10,7 +10,7 @@
 <body>
 <header class="site-header">
   <div class="inner">
-    <a class="brand" href="../">LegoTypes</a>
+    <a class="brand" href="../">LegoTypes CommonSense</a>
     <nav>
       <a href="../install/">Install</a>
       <a href="https://github.com/LegoTypes/plugins/tree/main/net/wan-failover">Source</a>
@@ -25,6 +25,7 @@
     <p class="lede">Decides when an IPv4 WAN leaves service and when it comes back, moves connections to the right WAN in both directions, and restarts Tailscale only when the default route really changed.</p>
 
     <h2 id="why">Why this plugin</h2>
+    <p><strong>A guardrail for your WANs.</strong> A lossy WAN goes out of service, and comes back only once it is clean.</p>
     <p>Core's gateway monitor marks a WAN down when its loss crosses the gateway's threshold, and up again as soon as its reading drops back under it. On a link that drops packets in bursts, that flaps: the WAN leaves, returns while still lossy, and leaves again, and every change re-elects the default route. Connections opened during an outage stay on the other WAN after the preferred one recovers, because pf keeps a state on the path it was created on, and connections pinned to the failed WAN stay pinned to it. Core's per-gateway <em>Failover States</em> and <em>Failback States</em> options can kill those states, but they are off by default and kill every state of the gateway at once, on every change. Tailscale can stay on the old path until it reconnects.</p>
     <p>The plugin turns that into one decision with hysteresis: a WAN goes out on loss and comes back only once it is clean.</p>
 

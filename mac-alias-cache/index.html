@@ -10,7 +10,7 @@
 <body>
 <header class="site-header">
   <div class="inner">
-    <a class="brand" href="../">LegoTypes</a>
+    <a class="brand" href="../">LegoTypes CommonSense</a>
     <nav>
       <a href="../install/">Install</a>
       <a href="https://github.com/LegoTypes/plugins/tree/main/net/mac-alias-cache">Source</a>
@@ -25,6 +25,7 @@
     <p class="lede">Shows what every MAC-type firewall alias really resolves to, and rebuilds them from current host discovery data on demand, instead of waiting up to twelve hours for stale addresses to age out. It can also give each MAC alias the IPv6 addresses host discovery misses.</p>
 
     <h2 id="why">Why this plugin</h2>
+    <p><strong>A guardrail for your MAC aliases.</strong> See what your rules really match, and correct it on demand.</p>
     <p>OPNsense resolves MAC-type aliases through a cache of addresses reported by its host discovery. When a device is still being seen, its entry is refreshed. When it is no longer reported at all (it left, moved to an unwatched interface, or its records expired), its last addresses stay in the cache for up to 12 hours, in its own alias and in every alias that nests it. Rules keep matching an address that may already belong to another device.</p>
     <p>Firewall &gt; Diagnostics &gt; Aliases cannot fix that: its flush and delete act on the pf table only, and the next alias refresh reloads the table from the same cache.</p>
 
