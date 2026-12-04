@@ -23,6 +23,7 @@
     <h4>Contents</h4>
     <ol>
       <li><a href="#why">Why this plugin</a></li>
+      <li><a href="#how">How it works</a></li>
       <li><a href="#numbers">By the numbers</a></li>
       <li><a href="#source">Source and install</a></li>
       <li><a href="#configuration">Configuration</a></li>
@@ -68,6 +69,19 @@
     </div>
     <p>The plugin builds every piece in one save, applies it in the order that works, renders the safeguards core lacks at every filter reload, and flags drift as a finding that names the core page that fixes it.</p>
 
+    <h2 id="how">How it works</h2>
+    <p>A managed tunnel is made of core's own objects: a WireGuard peer and instance, an interface, gateways, a route to the endpoint and outbound NAT rules. Create and Edit write them in one save, and core runs the tunnel from them. The plugin then adds what core has no setting for, and keeps it in place.</p>
+    <ul>
+      <li><strong>Core is the source of truth.</strong> The plugin stores only its switches in the settings, and, apart from them where the settings API cannot change them, which instances it manages, the Create and Enabled boxes of each, and which gateways its health mirror holds down. Endpoint, WAN binding, gateways, routes, NAT and findings are derived from core configuration on every use, so editing a tunnel on the core pages is always allowed, and the plugin simply follows.</li>
+      <li><strong>Firewall rules, at every filter reload.</strong> The <a href="#enforcement">block rules</a> and the <a href="#mtu">MSS clamp</a> are derived from the managed tunnels and handed to core each time it loads the firewall rules, at boot too. None is stored as a rule in config, so a restored backup or a changed tunnel never leaves a stale copy behind.</li>
+      <li><strong>If the rules cannot be built.</strong> The firewall keeps enforcing the pins and the MSS clamp it last put in place, and the tunnel shows <code>render-fallback</code> until a reload succeeds and replaces them. The pins never simply vanish, and a rule that only logs stays log only. The last rules are kept on disk, so this also holds after a reboot.</li>
+      <li><strong>Repairs, once a minute and when core changes something.</strong> At boot, after every routing reconfigure, on a new WAN address, after a configuration change and once a minute, the plugin puts back the tunnels' IPv6 addresses and routes and removes a <a href="#default-route">default route through a tunnel</a>. When the rules in pf are not the ones the tunnels need now, it asks for a filter reload. That is how a change on one of core's pages takes effect without an Apply here.</li>
+      <li><strong>Gateway health, four times a minute.</strong> The <a href="#health">health mirror</a> reads core's gateway status and sets or clears <em>Force down</em> on the tunnels' gateways. It is the only part that changes the configuration without being asked.</li>
+      <li><strong>What it keeps on disk.</strong> The last rules and what it has added are in <code>/var/db/wgclienttunnels</code> and <code>/var/run/wgclienttunnels</code>. It logs to core's WireGuard log.</li>
+      <li><strong>Turned off.</strong> With <em>Enable</em> off, the rules and the clamp go, and so do the tunnels' IPv6 addresses and routes that the plugin added. Nothing is watched or repaired any more. A gateway that the health mirror holds down at that moment stays down: untick <em>Force down</em> on System &gt; Gateways if you want to use it. The tunnels themselves keep running, since they are core configuration.</li>
+      <li><strong>Removed.</strong> Uninstalling also releases the gateways it holds and deletes what it kept on disk. Its rules leave pf at the next filter reload. An upgrade keeps everything.</li>
+    </ul>
+
     <h2 id="numbers">By the numbers</h2>
     <div class="table-wrap">
     <table class="compare">
@@ -83,7 +97,7 @@
     </table>
     </div>
     <h2 id="source">Source and install</h2>
-    <p>Install it from the signed LegoTypes repository: see <a href="../install/">Install</a>. The plugin is not in the official OPNsense repository. Source: <a href="https://github.com/LegoTypes/plugins/tree/main/net/wg-client-tunnels">LegoTypes/plugins, <code>net/wg-client-tunnels</code></a>. The package is <code>os-wg-client-tunnels</code>; its page URL, configd actions and namespace keep the <code>wgclienttunnels</code> name. It needs OPNsense 26.7.10 or later, with core's built-in WireGuard. What changed in each version: <a href="https://github.com/LegoTypes/plugins/blob/main/net/wg-client-tunnels/pkg-descr">Changelog</a>.</p>
+    <p>Install it from the signed LegoTypes repository: see <a href="../install/">Install</a>. The plugin is not in the official OPNsense repository. Source: <a href="https://github.com/LegoTypes/plugins/tree/main/net/wg-client-tunnels">LegoTypes/plugins, <code>net/wg-client-tunnels</code></a>. The package is <code>os-wg-client-tunnels</code>; its page URL, configd actions and namespace keep the <code>wgclienttunnels</code> name. It needs OPNsense 26.7.10 or later, with core's built-in WireGuard. What changed in each version: <a href="https://github.com/LegoTypes/plugins/blob/main/net/wg-client-tunnels/pkg-descr">Changelog</a>. What is proven before a release, and how to run the tests: <a href="https://github.com/LegoTypes/plugins/blob/main/net/wg-client-tunnels/TESTING.md">Testing</a>.</p>
 
     <h2 id="configuration">Configuration</h2>
     <p>Everything is on one page under <strong>VPN &gt; WireGuard &gt; Upstream tunnels</strong>: a settings pane, each switch with core's help (its info icon, or full help) and, for WAN pins and Only NATed traffic into tunnels, links to this page, then the tunnel list. The list is a standard OPNsense grid with one row per managed tunnel: its device and interface, endpoint, bound WAN, MTU and MSS clamp, IPv4 and IPv6 gateways with live status (drawn as on core's gateway page), monitor IPs, outbound NAT sources, gateway groups and findings. Every name links to the core page that owns it, and a gateway link opens that gateway's own edit dialog. The buttons at the end of a row are Edit, Firewall rules, Stop managing and Remove, with Rebind and Apply on the rows that need them. A second list holds the WireGuard instances the plugin does not manage, each with Adopt.</p>
@@ -262,7 +276,7 @@
     <p>The <a href="#default-route">default-route exclusion</a> is not per tunnel and keeps working.</p>
 
     <h2 id="enforcement">What it enforces</h2>
-    <p>These are rendered by the plugin at every filter reload, derived from the managed tunnels; none is stored as a rule in config, so a restored backup or a changed tunnel never leaves a stale copy behind.</p>
+    <p>The plugin writes the rules below at every filter reload. <a href="#how">How it works</a> says where they come from and what happens when a reload cannot build them.</p>
 
     <h3 id="plugin-rules">Two firewall rules, and how to write them yourself</h3>
     <p>The WAN pins and the NAT-only block below are firewall rules that the plugin writes, and a plugin writing firewall rules is unusual. The OPNsense maintainers' guidance for plugins is that a plugin creates no rules of its own and documents the rules its users need. This plugin writes these two because they are derived from each tunnel and must follow it: the WAN pins name every tunnel's endpoint, which changes with each new config, and the plugin rewrites them at the next filter reload. A hand-made copy has to be kept up to date by you.</p>
@@ -282,8 +296,6 @@
     <p><strong>What it leaves open.</strong> It does not keep a policy rule's traffic off the WANs: a rule that loses its gateway (a lone tunnel gateway that is disabled, or a group whose tier 1 is disabled while the others are down) sends its traffic out by the default route. <a href="after-setup/#vpn-only-tag">A VPN-only tag</a> closes that.</p>
 
     <p>The plugin's rules of both kinds are described <code>WireGuard Upstream Tunnels: …</code> and labelled with a stable 32-hex hash so the live firewall log can name them. On Firewall &gt; Rules they appear in the <strong>Automatically generated rules</strong> group, which the page keeps collapsed until you open it.</p>
-    <p>If a filter reload cannot build these rules, the firewall keeps enforcing the pins and the MSS clamp it last put in place, and the tunnel shows <code>render-fallback</code> until a reload succeeds and replaces them. The pins never simply vanish, and a rule that only logs stays log only.</p>
-
     <h2 id="outbound-nat">Outbound NAT</h2>
     <p>The finding <code>nat-missing</code> says that no outbound NAT which core loads covers the tunnel's interface, for an IP version the tunnel has a gateway for. What your networks send into the tunnel then normally keeps its own address, and the rule for only NATed traffic drops it while that rule blocks.</p>
     <p>Which rules core loads depends on the <em>Mode</em> on Firewall: NAT: Source NAT. The plugin reads the mode and never changes it:</p>
@@ -333,6 +345,7 @@
     <p>A <strong>settle guard</strong> keeps restarts from deciding anything: every routing reconfigure, including any gateway Apply, restarts all monitors, and a monitor that has just started has no samples yet, so it reads 0% or 100% loss, up or down, whatever the path is doing. While a monitor is younger than its gateway's time period its reading changes nothing in either direction and the last decision stands, so a gateway is never released in the middle of an outage and a gateway change elsewhere never takes a healthy WAN's tunnels down. A WAN that is disabled or forced down in configuration still acts at once.</p>
     <p>The mirror also <strong>replays the gateway alarm it causes</strong>. Core's alarm action takes the gateway lock non-blockingly, so an alarm raised while the mirror held it would be dropped and the firewall would keep routing into the tunnel it just forced down. After releasing the lock the mirror waits for gateway status to show what it wrote, then runs the alarm itself.</p>
     <p>Core adds no IPv6 far-gateway host routes, so the plugin also keeps each tunnel's IPv6 address and the routes to its IPv6 next hop and its IPv6 monitor in place: at boot, after every routing reconfigure, on a new WAN address, and once a minute.</p>
+    <p>Some providers learn which IPv6 address to answer from the tunnel's own traffic, and not from pings. When a tunnel's IPv6 gateway is down while its WireGuard session is up, the plugin opens one TCP connection to port 53 of the IPv6 monitor, from the tunnel's own address. It tries again after two minutes at first, and then less often, down to every half hour. It only sends: it changes no setting.</p>
 
     <h2 id="settings">Settings</h2>
     <figure class="shot">
@@ -410,7 +423,6 @@
 
     <h2 id="design">Design principles</h2>
     <ul>
-      <li><strong>Core is the source of truth.</strong> The plugin stores only its switches in the settings, and, apart from them where the settings API cannot change them, which instances it manages, the Create and Enabled boxes of each, and which gateways its health mirror holds down. Endpoint, WAN binding, gateways, routes, NAT and findings are derived from core configuration on every use, so editing a tunnel on the core pages is always allowed, and the plugin simply follows.</li>
       <li><strong>One save per action.</strong> Every action re-reads configuration under the config lock, writes all its objects, validates each one and saves once. With a dry run, or on any error, it saves nothing.</li>
       <li><strong>Lock order.</strong> Actions that change routing take the gateway lock first (the one core's gateway alarm and the health mirror use), then the config lock, save, release, apply, and replay any alarm raised meanwhile.</li>
       <li><strong>Preview first.</strong> Edit, Rebind, Adopt, Stop managing, Remove and the default-route check show what they will change before they change anything, and Edit also which apply will follow. Firewall rules saves the boxes you changed, and asks first when the change comes with a warning. On the command line each of these takes <code>--dry</code>, and so does Create.</li>
