@@ -14,8 +14,8 @@ no Jekyll (`.nojekyll`), no external scripts or fonts.
 | `/wg-upstream-tunnels/` | `os-wg-client-tunnels`, the guide: why, how it works, creating, adopting and editing a tunnel, the two block rules |
 | `/wg-upstream-tunnels/reference/` | The same plugin in detail: settings, findings, rules, outbound NAT, health mirror, command line |
 | `/wg-upstream-tunnels/after-setup/` | What is left to core's pages after Create: gateway groups, policy rules, Failover States, failing closed, DNS choices |
-| `/wan-failover/` | `os-wan-failover`, the guide: why, how it works, setting it up, watching it in dry run, moving connections, checking that it works |
-| `/wan-failover/reference/` | The same plugin in detail: settings, when a WAN goes out and comes back, the page's notes, command line |
+| `/wan-failover/` | `os-wan-failover`, the guide: why, how it works, setting it up, watching it in dry run, moving connections, turning devices to IPv4 while IPv6 is lossy, checking that it works |
+| `/wan-failover/reference/` | The same plugin in detail: settings, when a WAN goes out and comes back, IPv6 and its rules, the page's notes, command line |
 | `/unbound-upstream/` | `os-unbound-upstream`, the guide: why, how it works, setting it up, looking at the firewall rules before they block, failing closed, checking that it works |
 | `/unbound-upstream/reference/` | The same plugin in detail: settings, the firewall rules and how to write them by hand, refusals, status, command line |
 | `/mac-alias-cache/` | `os-mac-alias-cache`, the guide: why, how it works, what a flush would do, adding missing IPv6 addresses |
@@ -23,8 +23,7 @@ no Jekyll (`.nojekyll`), no external scripts or fonts.
 | `/assets/site.css` | The stylesheet: light and dark via `prefers-color-scheme`; a page with a contents sidebar uses `<div class="page with-toc">` |
 
 Each plugin's `PLUGIN_WWW` points at its page, so the paths above are part of the
-packages; renaming one needs a plugin release. `os-wan-failover` still points at the
-site root; its next release points at its page. The page of `os-unbound-upstream`
+packages; renaming one needs a plugin release. The page of `os-unbound-upstream`
 also links to `/unbound-upstream/#working`.
 
 The package repository itself is not here: it is published by

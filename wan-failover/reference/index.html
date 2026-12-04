@@ -31,19 +31,24 @@
         </ol>
       </li>
       <li><a href="#connections">Moving connections in detail</a></li>
-      <li><a href="#notes">What the page's notes mean</a></li>
-      <li><a href="#how">How it works in detail</a>
+      <li><a href="#ipv6">IPv6 in detail</a>
         <ol>
-          <li><a href="#ipv6">IPv6</a></li>
+          <li><a href="#ipv6-decides">When it is refused</a></li>
+          <li><a href="#ipv6-rules">The rules</a></li>
+          <li><a href="#ipv6-states">What the table says</a></li>
+          <li><a href="#ipv6-expect">What your devices notice</a></li>
+          <li><a href="#ipv6-tunnels">Tunnels</a></li>
         </ol>
       </li>
+      <li><a href="#notes">What the page's notes mean</a></li>
+      <li><a href="#how">How it works in detail</a></li>
       <li><a href="#cli">Command line</a></li>
     </ol>
   </aside>
 
   <main class="content">
     <p class="back"><a href="../">← Back to the guide</a></p>
-    <div class="eyebrow"><a href="../">WAN Failover</a> · os-wan-failover 1.9</div>
+    <div class="eyebrow"><a href="../">WAN Failover</a> · os-wan-failover 1.10</div>
     <h1>Reference</h1>
     <p class="lede">For looking things up. To set the plugin up, start with <a href="../">the guide</a>.</p>
 
@@ -53,12 +58,15 @@
     <table>
       <thead><tr><th>Setting</th><th>What it does</th><th>Default</th></tr></thead>
       <tbody>
-        <tr><td>Enable</td><td>Holds and releases WANs, moves connections and restarts Tailscale. Off releases every hold at once.</td><td>Off</td></tr>
-        <tr><td>Dry run</td><td>Decides and logs only. Nothing is held, ended or restarted. See <a href="../#look-first">Look before it acts</a>.</td><td>On</td></tr>
+        <tr><td>Enable</td><td>Holds and releases WANs, moves connections and restarts Tailscale. Off releases every hold and lets IPv6 out again at once.</td><td>Off</td></tr>
+        <tr><td>Dry run</td><td>Decides and logs only. Nothing is held, refused, ended or restarted. IPv6 rules that only log go on logging. See <a href="../#look-first">Look before it acts</a>.</td><td>On</td></tr>
         <tr><td>WAN gateways</td><td>The IPv4 gateways to manage, normally the two WANs. Only saved gateways are listed. Each must be enabled and monitored, or Apply refuses it.</td><td>None</td></tr>
         <tr><td>Move connections back</td><td>Ends the connections that belong on a recovered WAN, so that they reconnect through it.</td><td>On</td></tr>
         <tr><td>Failback delay (minutes)</td><td>How long a recovered WAN must read clean before connections move back, from 0 to 120. 0 moves them as soon as the WAN is released.</td><td>10</td></tr>
         <tr><td>Restart Tailscale</td><td>Restarts tailscaled when the IPv4 default route has really changed.</td><td>On</td></tr>
+        <tr><td>IPv6 gateways</td><td>The IPv6 gateways to watch. Only saved gateways are listed. Each must be enabled and monitored, and each needs an interface of its own, or Apply refuses it. With none, the plugin leaves IPv6 alone.</td><td>None</td></tr>
+        <tr><td>Create IPv6 rules</td><td>Writes the firewall rules for each of them. Off: the plugin only watches and reports.</td><td>On</td></tr>
+        <tr><td>Enabled: IPv6 rules</td><td>The rules refuse IPv6 while the gateway is lossy. Off: they only log.</td><td>Off</td></tr>
       </tbody>
     </table>
     </div>
@@ -112,17 +120,121 @@
     <p><strong>The failback delay</strong> starts when the WAN is released. Any loss restarts it. If the WAN is held again, the move is off.</p>
     <p><strong>Tailscale</strong> is restarted when the IPv4 default route moves to another gateway and stays there, or comes back after there was none. While the default route stays where it was, it is not restarted.</p>
 
+    <h2 id="ipv6">IPv6 in detail</h2>
+    <p>The IPv6 gateway of a WAN is a gateway of its own, with its own monitor. The plugin judges it as it judges a WAN, and never holds it. What it can do for you depends on where your IPv6 comes from:</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Your IPv6</th><th>Which gateway to choose, and what happens</th></tr></thead>
+      <tbody>
+        <tr><td>On one WAN only</td><td>That WAN's IPv6 gateway. While it is lossy, devices use IPv4.</td></tr>
+        <tr><td>On both WANs</td><td>Both IPv6 gateways. Each network takes its addresses from one WAN, and the other provider usually drops packets that come from them. While one is lossy, the networks that use it go on over IPv4.</td></tr>
+        <tr><td>Through a tunnel broker, such as Hurricane Electric</td><td>The gateway of the tunnel's interface. The tunnel stays on the WAN whose IPv4 address the broker knows, also during a hold. While it is lossy, devices use IPv4 over the WAN that works.</td></tr>
+        <tr><td>Translated by the firewall, with NPTv6 or NAT</td><td>None. The other WAN can carry it: use an IPv6 gateway group, and OPNsense's own <em>Failover States</em> on its gateways.</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3 id="ipv6-decides">When it is refused</h3>
+    <p><strong>Refused.</strong> All of these must be true:</p>
+    <ul>
+      <li>The IPv6 gateway is lossy or down, by its own thresholds.</li>
+      <li>One of your WAN gateways works. One is enough: you do not need two WANs for this.</li>
+      <li>IPv4 is better off. If IPv4 on the same link is lossy too and still in use, a change would only cost connections.</li>
+    </ul>
+    <p><strong>Let out again.</strong> One of these is enough:</p>
+    <ul>
+      <li>A full monitor window shows no loss.</li>
+      <li>Every WAN gateway has failed, so that IPv4 is no better.</li>
+      <li>You select <strong>Release holds</strong>, turn on Dry run, or turn off Enable, Create or Enabled.</li>
+    </ul>
+    <p>The plugin looks every minute. After a reboot nothing is refused until it has read the monitor.</p>
+
+    <h3 id="ipv6-rules">The rules</h3>
+    <p>They are on the gateway's interface, for traffic that leaves by it. They come after OPNsense's own rules and before all of yours, on Firewall: Rules in the group <em>Automatically generated rules</em>.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Enabled</th><th>Rule</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td>Off</td><td><em>IPv6 while … is lossy, log only, blocks nothing</em></td><td>Logs each new connection while the gateway is lossy.</td></tr>
+        <tr><td rowspan="2">On</td><td><em>refuse IPv6 while … is lossy</em></td><td>Refuses and logs IPv6 while the gateway is lossy.</td></tr>
+        <tr><td><em>reset IPv6 connections that … refused while they were quiet</em></td><td>Ends a connection that slept through the refusal as soon as it speaks again, so that its program reconnects. It works until a day after the recovery, and never meets a new connection.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <ul>
+      <li><strong>They are always there and act only when needed.</strong> Each rule goes by a table of destinations. The plugin fills the table while the gateway is lossy and empties it afterwards. An empty table matches nothing.</li>
+      <li><strong>The firewall's own IPv6 goes on.</strong> The rules leave out everything that comes from the firewall's own addresses.</li>
+      <li><strong>Local IPv6 goes on.</strong> The rules meet only public destinations (<code>2000::/3</code>).</li>
+      <li><strong>There is no version to write by hand.</strong> A copy of the rule would never act, as nothing would fill its table.</li>
+    </ul>
+
+    <h3 id="ipv6-states">What the table says</h3>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>IPv6</th><th>What it means</th></tr></thead>
+      <tbody>
+        <tr><td>in service</td><td>Nothing is refused.</td></tr>
+        <tr><td>refused</td><td>The gateway is lossy, and devices use IPv4.</td></tr>
+        <tr><td>lossy (log only)</td><td>It would be refused if Enabled were on.</td></tr>
+        <tr><td>lossy (watching only)</td><td>It would be refused if Create and Enabled were on.</td></tr>
+        <tr><td>lossy (dry run)</td><td>It would be refused if Dry run were off.</td></tr>
+        <tr><td>lossy, no IPv4 good enough to use instead</td><td>No WAN gateway works well enough to change to.</td></tr>
+        <tr><td>lossy, and IPv4 on the same link is too</td><td>IPv4 would take the same lossy link.</td></tr>
+        <tr><td>lossy, the rule is not loaded yet</td><td>The firewall's rules are about to be loaded again.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Rule</th><th>What it means</th></tr></thead>
+      <tbody>
+        <tr><td>ready</td><td>The rule is loaded and meets nothing now.</td></tr>
+        <tr><td>refusing</td><td>The rule refuses IPv6 now.</td></tr>
+        <tr><td>log only</td><td>The rule is loaded and only logs.</td></tr>
+        <tr><td>not loaded yet</td><td>The firewall's rules do not have it yet. The plugin asks for them to be loaded again.</td></tr>
+        <tr><td>being verified</td><td>The firewall's rules have changed since the last look. It clears within a minute.</td></tr>
+        <tr><td>resets: …</td><td>The same for the rule that resets connections.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p><strong>Refused</strong> counts the packets that the rule has refused. The IDs open the rules, and <strong>log</strong> opens the live log of one rule.</p>
+
+    <h3 id="ipv6-expect">What your devices notice</h3>
+    <ul>
+      <li><strong>New connections</strong> go over IPv4 at once, as the refusal is an answer and not silence.</li>
+      <li><strong>Open connections</strong> are reset with the next packet that the device sends, and the program connects again over IPv4. A download that only receives waits until its program gives up.</li>
+      <li><strong>UDP,</strong> as in video calls and many websites, falls back to IPv4 too. When very many connections start in the same second, some get no answer and wait for their own timeout.</li>
+      <li><strong>A server that has only IPv6</strong> cannot be reached while IPv6 is refused.</li>
+      <li><strong>After the recovery</strong> new connections use IPv6 again. Those on IPv4 stay there until they end.</li>
+    </ul>
+
+    <h3 id="ipv6-tunnels">Tunnels</h3>
+    <p>The rules are on the interface of the gateway that you chose. IPv6 that goes through a VPN tunnel, such as WireGuard, leaves by the tunnel's own interface, so they never meet it.</p>
+    <p>Say that WAN_A has native IPv6, that you chose its gateway, and that it is lossy:</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>IPv6 of a device that goes</th><th>What happens</th></tr></thead>
+      <tbody>
+        <tr><td>straight out of WAN_A</td><td>It is refused, and the device uses IPv4.</td></tr>
+        <tr><td>through a tunnel that runs over IPv4 on WAN_B</td><td>It goes on as before.</td></tr>
+        <tr><td>through a tunnel that runs over WAN_A, by IPv4 or IPv6</td><td>It is not refused, as the firewall itself sends the tunnel's packets. The tunnel shares the loss of WAN_A.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>To have IPv6 in a tunnel refused while the tunnel is lossy, choose the tunnel's own IPv6 gateway.</p>
+
     <h2 id="notes">What the page's notes mean</h2>
     <div class="table-wrap">
     <table>
       <thead><tr><th>The note says</th><th>What to do</th></tr></thead>
       <tbody>
-        <tr><td>Fewer than two WAN gateways selected: nothing can be held.</td><td>Select the second WAN. A hold needs another WAN to move to.</td></tr>
+        <tr><td>Fewer than two WAN gateways selected</td><td>Select the second WAN. A hold needs another WAN to move to. Refusing IPv6 needs only one.</td></tr>
         <tr><td>A selected gateway no longer exists</td><td>It was renamed or deleted. Select the right one and Apply.</td></tr>
         <tr><td>A gateway is disabled, or has gateway monitoring disabled</td><td>Turn it on under System &gt; Gateways &gt; Configuration, or deselect it. Until then the plugin cannot judge it, and does not hold the other WAN in its favour.</td></tr>
         <tr><td>A hold record that does not belong to this plugin was ignored</td><td>Its gateway stays forced down, as after restoring a backup. Clear <em>Mark Gateway as Down</em> if you want it back.</td></tr>
         <tr><td>The runtime state was unreadable and started fresh.</td><td>Nothing. The plugin measures anew.</td></tr>
         <tr><td>Core changed</td><td>An OPNsense update changed something the plugin relies on. The note says what is off until the plugin is updated.</td></tr>
+        <tr><td>An IPv6 gateway is not watched</td><td>The note names the reason. Two selected gateways are on one interface, or the gateway is gone. Select the right one and Apply.</td></tr>
         <tr><td>Tailscale restarts off</td><td>The note names the reason. Everything else goes on.</td></tr>
       </tbody>
     </table>
@@ -131,32 +243,16 @@
     <h2 id="how">How it works in detail</h2>
     <ul>
       <li><strong>When it runs.</strong> Every minute, on every gateway monitor alarm and after a configuration change. A separate step runs early in each boot.</li>
-      <li><strong>What it reads.</strong> The saved gateways and gateway groups, the loss that the gateway monitor (dpinger) reports, each WAN's link and IPv4 address, and the default route in use. To move connections it also reads pf's states and the rules they belong to.</li>
+      <li><strong>What it reads.</strong> The saved gateways and gateway groups, the loss that the gateway monitor (dpinger) reports, each WAN's link and IPv4 address, and the default route in use. To move connections it also reads the firewall's states and the rules they belong to.</li>
       <li><strong>What it writes.</strong> In the configuration, <em>Mark Gateway as Down</em> and the record of the hold, in one save. What it has judged so far is in <code>/var/db/wanfailover</code>.</li>
       <li><strong>No monitor restarts.</strong> OPNsense's gateway watcher is told to read the flag again, so every monitor keeps running with what it has measured. If the watcher cannot take the change, OPNsense's full routing configuration runs instead. That restarts the monitors, and the log says so.</li>
       <li><strong>It checks OPNsense first.</strong> Each run checks the parts of OPNsense that the plugin relies on. When an update has changed one, the page and the log name it, and the plugin stops what depends on it. It then takes no new hold, and releases its holds when it can no longer judge the WANs.</li>
-      <li><strong>Turned off or removed.</strong> Turned off, it releases its holds at once, and its minute job goes. Removing the package does the same and also deletes its state.</li>
+      <li><strong>Turned off or removed.</strong> Turned off, it releases its holds at once, lets IPv6 out again, and its minute job and its rules go. Removing the package does the same and also deletes its state.</li>
     </ul>
-
-    <h3 id="ipv6">IPv6</h3>
-    <p>The plugin holds only IPv4 gateways. The IPv6 gateway of the same WAN is a gateway of its own, and OPNsense judges it with its own thresholds.</p>
-    <p><strong>During a hold,</strong> IPv6 goes on over the held WAN, with the loss that it has. If that WAN is down altogether, IPv6 stops, and most programs go on over IPv4.</p>
-    <p>Why IPv6 does not move depends on your setup:</p>
-    <div class="table-wrap">
-    <table>
-      <thead><tr><th>Your IPv6</th><th>What happens</th></tr></thead>
-      <tbody>
-        <tr><td>On one WAN only</td><td>There is no other WAN to move it to.</td></tr>
-        <tr><td>On both WANs</td><td>Each of your networks takes its addresses from one WAN. The other provider usually drops packets that come from them.</td></tr>
-        <tr><td>Through a tunnel broker, such as Hurricane Electric</td><td>The tunnel runs over the IPv4 address of one WAN, and the broker accepts it only from there. OPNsense keeps it on that WAN, also during a hold.</td></tr>
-        <tr><td>Translated by the firewall, with NPTv6 or NAT</td><td>The other WAN can carry it. Use an IPv6 gateway group, and OPNsense's own <em>Failover States</em> on its gateways.</td></tr>
-      </tbody>
-    </table>
-    </div>
 
     <h2 id="cli">Command line</h2>
     <p>From a shell, as root:</p>
-<pre><code>configctl wanfailover holds          # JSON: each WAN's reading and judgement, whether it is held, any failback wait
+<pre><code>configctl wanfailover holds          # JSON: each WAN's reading and judgement, whether it is held, any failback wait, and IPv6
 configctl wanfailover status         # whether the plugin's minute job is installed
 configctl wanfailover failback_now   # end the failback delay
 configctl wanfailover release        # release every hold now</code></pre>

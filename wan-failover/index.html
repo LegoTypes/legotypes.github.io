@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>WAN Failover for OPNsense</title>
-<meta name="description" content="An OPNsense plugin that holds a lossy IPv4 WAN out of service until it is clean, moves connections to the right WAN both ways, and restarts Tailscale only on a real default-route change.">
+<meta name="description" content="An OPNsense plugin that holds a lossy WAN out of service until it is clean, moves connections to the right WAN both ways, and turns devices to IPv4 while a WAN's IPv6 is lossy.">
 <link rel="stylesheet" href="../assets/site.css">
 </head>
 <body>
@@ -27,6 +27,7 @@
       <li><a href="#configuration">Configuration</a></li>
       <li><a href="#look-first">Look before it acts</a></li>
       <li><a href="#connections">Moving connections</a></li>
+      <li><a href="#ipv6">IPv6</a></li>
       <li><a href="#working">Is it working?</a></li>
       <li><a href="#uninstall">Upgrade and uninstall</a></li>
       <li><a href="#source">Source and install</a></li>
@@ -35,9 +36,9 @@
   </aside>
 
   <main class="content">
-    <div class="eyebrow">OPNsense plugin · os-wan-failover 1.9</div>
+    <div class="eyebrow">OPNsense plugin · os-wan-failover 1.10</div>
     <h1>WAN Failover</h1>
-    <p class="lede">Takes a lossy IPv4 WAN out of service, brings it back only once it is clean, and moves your connections to the right WAN both ways.</p>
+    <p class="lede">Takes a lossy WAN out of service, brings it back only once it is clean, and moves your connections to the right WAN both ways.</p>
 
     <h2 id="why">Why this plugin</h2>
     <p><strong>A guardrail for your WANs.</strong> A lossy WAN goes out of service, and comes back only once it is clean.</p>
@@ -56,10 +57,10 @@
       <li><strong>It brings the WAN back</strong> once a full monitor window shows no loss at all.</li>
       <li><strong>It never takes the last WAN out.</strong> A hold needs another WAN that works, and ends at once when that one fails.</li>
       <li><strong>It touches only its own holds.</strong> A gateway that you forced down stays down until you release it.</li>
-      <li><strong>It adds no firewall rules.</strong> In your configuration it writes only <em>Mark Gateway as Down</em> and a record of the hold.</li>
+      <li><strong>It leaves your rules alone.</strong> In your configuration it writes only <em>Mark Gateway as Down</em> and a record of the hold. Only <a href="#ipv6">the IPv6 part</a> has firewall rules of its own. They start out logging only, and you can look at them first.</li>
     </ul>
-    <p id="ipv6"><strong>What about IPv6?</strong> The plugin moves only IPv4. With IPv4, the firewall translates addresses, so a connection can start again over the other WAN. Your IPv6 addresses normally belong to one provider, and the other one does not carry them.</p>
-    <p>So while the plugin holds a WAN, IPv4 leaves it and IPv6 stays on it. See <a href="reference/#ipv6">what that means for your setup</a>, and <a href="reference/#how">how it works in detail</a>.</p>
+    <p><strong>What about IPv6?</strong> IPv6 cannot move to the other WAN the way IPv4 does, as your IPv6 addresses normally belong to one provider. The plugin turns it away instead, and your devices use IPv4. You choose whether it does: see <a href="#ipv6">IPv6</a>.</p>
+    <p>More in <a href="reference/#how">How it works in detail</a>.</p>
 
     <h2 id="configuration">Configuration</h2>
     <p>You need two WANs whose gateways are saved and monitored. OPNsense does not store the gateway of a WAN with DHCP until you save it once: open it on <strong>System &gt; Gateways &gt; Configuration</strong>, clear <em>Disable Gateway Monitoring</em>, enter a <em>Monitor IP</em>, select Save, then Apply.</p>
@@ -101,6 +102,32 @@
     </ul>
     <p>More in <a href="reference/#connections">Moving connections in detail</a>.</p>
 
+    <h2 id="ipv6">IPv6</h2>
+    <p>While a WAN's IPv6 is lossy and an IPv4 WAN works, the plugin can refuse outgoing IPv6 on it. Devices get an answer at once and go on over IPv4, instead of waiting for packets that are lost. When a full monitor window shows no loss, IPv6 is let out again.</p>
+    <p>It does this with firewall rules. You can see them, and what they would refuse, before they refuse anything:</p>
+    <ol class="steps">
+      <li><strong>Choose your WAN's IPv6 gateway</strong> under <strong>IPv6 gateways</strong>. Leave <strong>Create IPv6 rules</strong> on and <strong>Enabled: IPv6 rules</strong> off, and select Apply.</li>
+      <li><strong>Look at the rule.</strong> The page now has an IPv6 table. Select the ID in it: the rule opens on Firewall: Rules, in the group <em>Automatically generated rules</em>. <em>See them in the full list of rules</em> shows where it stands among yours.</li>
+      <li><strong>Wait for a lossy spell.</strong> The table then says <em>lossy (log only)</em>. Select <strong>log</strong> next to the ID to see the connections that the rule would have refused.</li>
+      <li><strong>Turn on Enabled: IPv6 rules</strong> and select Apply. If the gateway is lossy at that moment, the page asks first, as its open IPv6 connections then end. Dry run must be off.</li>
+    </ol>
+    <figure class="shot">
+      <a href="images/ipv6-refused.png"><img src="images/ipv6-refused.png" width="1364" height="640" loading="lazy" alt="The IPv6 settings and the IPv6 table: the gateway WAN_B_IPV6 has 100 % loss and is refused, its rule has refused 3 packets, and the rules' IDs and the log are links"></a>
+      <figcaption>IPv6 refused on a test firewall while both IPv4 WANs are clean. Select the image for full size.</figcaption>
+    </figure>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Create</th><th>Enabled</th><th>While that IPv6 is lossy</th></tr></thead>
+      <tbody>
+        <tr><td>On</td><td>On</td><td>New IPv6 connections are refused and open ones end. Devices use IPv4.</td></tr>
+        <tr><td>On</td><td>Off</td><td>Nothing is refused. The firewall logs what would have been.</td></tr>
+        <tr><td>Off</td><td>Off</td><td>No rule. The page and the plugin's log say that it is lossy.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p><strong>IPv6 tunnels go on.</strong> IPv6 that your devices send through a VPN tunnel leaves by the tunnel, not by the WAN, so this setting does not affect it. A tunnel that runs over IPv4 on your other WAN goes on as before. See <a href="reference/#ipv6-tunnels">the examples</a>.</p>
+    <p>Whether it helps you depends on where your IPv6 comes from: see <a href="reference/#ipv6">IPv6 in detail</a>.</p>
+
     <h2 id="working">Is it working?</h2>
     <p>The table on <strong>System &gt; Gateways &gt; WAN Failover</strong> shows each WAN now:</p>
     <figure class="shot">
@@ -120,15 +147,16 @@
     </div>
     <p><strong>Status</strong> is what OPNsense itself reports for the gateway. <code>none</code> means no problem.</p>
     <p><strong>Failback</strong> shows how long the connections still wait. What happened before is in the <strong>WAN Failover Log</strong>.</p>
+    <p><strong>IPv6</strong> has a table of its own below, once you have chosen an IPv6 gateway. <a href="reference/#ipv6-states">What its words mean</a>.</p>
 
     <h2 id="uninstall">Upgrade and uninstall</h2>
-    <p>An upgrade keeps the holds and what the plugin has measured. Removing the package releases its holds and deletes its state. The settings stay in the configuration.</p>
+    <p>An upgrade keeps the holds and what the plugin has measured. Removing the package releases its holds, lets IPv6 out again, takes its rules away and deletes its state. The settings stay in the configuration.</p>
 
     <h2 id="source">Source and install</h2>
     <p>Install it from the LegoTypes repository: see <a href="../install/">Install</a>. Source: <a href="https://github.com/LegoTypes/plugins/tree/main/net/wan-failover">LegoTypes/plugins, <code>net/wan-failover</code></a>. What changed in each version: <a href="https://github.com/LegoTypes/plugins/blob/main/net/wan-failover/pkg-descr">Changelog</a>. What is proven before a release, and how to run the tests: <a href="https://github.com/LegoTypes/plugins/blob/main/net/wan-failover/TESTING.md">Testing</a>.</p>
 
     <h2 id="reference">Reference</h2>
-    <p id="cli">Everything else is on <a href="reference/">the reference page</a>: <a href="reference/#settings">settings</a>, <a href="reference/#decides">when a WAN goes out and comes back</a>, <a href="reference/#notes">the page's notes</a> and <a href="reference/#cli">the command line</a>.</p>
+    <p id="cli">Everything else is on <a href="reference/">the reference page</a>: <a href="reference/#settings">settings</a>, <a href="reference/#decides">when a WAN goes out and comes back</a>, <a href="reference/#ipv6">IPv6 in detail</a>, <a href="reference/#notes">the page's notes</a> and <a href="reference/#cli">the command line</a>.</p>
   </main>
 </div>
 
