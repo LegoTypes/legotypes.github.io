@@ -192,7 +192,7 @@
       <li><strong>Several tunnels with the same resolver:</strong> under <strong>Firewall &gt; Groups</strong>, add a group with the interfaces of these tunnels as its members, for example <code>dns_tunnels</code>, and apply. A rule with an inverted interface takes a single interface or group. With one tunnel you need no group.</li>
       <li>Under <strong>Firewall &gt; Rules</strong>, add the block rule, then the pass rule. Turn on <strong>advanced mode</strong> at the top of the form, and fill it in as in the table. Leave every other field as it is.</li>
       <li>Check both rows in the list before you apply. The block rule's interface starts with <code>!</code>, the pass rule's is <code>*</code>, and the destination of both is the resolver, not any.</li>
-      <li>The rules are in the group <em>Floating rules</em>, at its end. If a floating rule of yours above them passes or blocks outgoing traffic, move both above that rule, because the first rule that matches decides. The block rule stays directly above the pass rule. Then apply.</li>
+      <li>The rules are in the group <em>Floating rules</em>, at its end. If a floating rule of yours above them passes or blocks outgoing traffic, move both above that rule, because the first rule that matches decides. Select the block rule first, then the pass rule: they are moved in that order. Check that the block rule is directly above the pass rule. Then apply.</li>
       <li>On the plugin's page, turn off <strong>Create firewall rules</strong> and select Apply. If the plugin's rules were blocking and dry run is off, the page asks first.</li>
     </ol>
     <div class="table-wrap">
