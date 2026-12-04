@@ -67,8 +67,8 @@
     <p>You also need the address of the VPN's resolver. It has to validate DNSSEC, and no gateway may use it as its monitor address.</p>
     <p><strong>If you already send Unbound through a tunnel by hand</strong>, take that setup out first. Apply refuses to turn the plugin on while it is there:</p>
     <ul>
-      <li>Note down your forwarder to the VPN's resolver and your static route to it.</li>
-      <li>Delete both. Clear <strong>Outgoing Network Interfaces</strong> in Unbound's general settings, if it is set. Keep your normal forwarders: they are the fallback.</li>
+      <li>Note down your forwarder to the VPN's resolver, your static route to it, and what <strong>Outgoing Network Interfaces</strong> in Unbound's general settings is set to.</li>
+      <li>Delete the forwarder and the route, and clear Outgoing Network Interfaces if it is set. Keep your normal forwarders: they are the fallback.</li>
       <li><strong>From then until step 6 of <a href="#look-first">the next section</a>, your lookups leave by the WAN.</strong></li>
     </ul>
     <p>Then, on <strong>Services &gt; Unbound DNS &gt; Upstream via Gateway</strong>:</p>
@@ -99,7 +99,7 @@
     </ol>
     <p><strong>To back out</strong>, change one setting and select Apply:</p>
     <ul>
-      <li><strong>Everything, at any step:</strong> turn off Enable. Unbound is back on its own forwarders, and the plugin's route and rules are gone. A forwarder and route of your own that you deleted do not come back: add them again from your notes.</li>
+      <li><strong>Everything, at any step:</strong> turn off Enable. Unbound is back on its own forwarders, and the plugin's route and rules are gone. A forwarder and route of your own that you deleted, and Outgoing Network Interfaces if you cleared it, do not come back: set them again from your notes.</li>
       <li><strong>Only your DNS, after step 6:</strong> turn on Dry run. Unbound goes back to its own forwarders, and the rules stay.</li>
       <li><strong>Only the blocking, after step 5:</strong> turn off Enabled: firewall rules. The rules only log again, and your DNS stays where it is.</li>
     </ul>

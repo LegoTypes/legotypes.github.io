@@ -128,8 +128,8 @@
     <table>
       <thead><tr><th>Entry</th><th>What it is</th><th>What to do</th></tr></thead>
       <tbody>
-        <tr><td>DNS (port 53) out of a WAN</td><td>While the plugin uses the tunnel: Unbound's queries outside it. This is the leak that the rules are for. In dry run: a device that has the resolver as its DNS server.</td><td>Let the rules block. Give such a device the firewall as its DNS server first, or its DNS stops.</td></tr>
-        <tr><td>DNS (port 53) out of a tunnel that is not in your gateway group</td><td>Something uses the same resolver address through another tunnel.</td><td>It stops when the rules block. Let it ask the firewall first, or give it another resolver.</td></tr>
+        <tr><td>DNS (port 53) out of a WAN</td><td>While the plugin uses the tunnel: Unbound's queries outside it. This is the leak that the rules are for. In dry run: a device that has the resolver as its DNS server.</td><td>Give such a device the firewall as its DNS server, or its DNS stops. Then let the rules block.</td></tr>
+        <tr><td>DNS (port 53) out of a tunnel that is not in your gateway group</td><td>Something uses the same resolver address through another tunnel.</td><td>Let it ask the firewall, or give it another resolver, or its DNS stops. Then let the rules block.</td></tr>
         <tr><td>A ping, or another port than 53</td><td>Something checks or uses the resolver's address for more than DNS.</td><td>It stops when the rules block. Point it to another address if you need it.</td></tr>
         <tr><td>Anything that goes out to a local network</td><td>A device of yours has the resolver's address.</td><td>Sort out the address first. When the rules block, nothing can reach that device through the firewall.</td></tr>
       </tbody>
