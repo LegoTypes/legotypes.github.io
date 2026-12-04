@@ -88,8 +88,8 @@
     <h2 id="configuration">Configuration</h2>
     <p>Everything is on one page under <strong>VPN &gt; WireGuard &gt; Upstream tunnels</strong>: a settings pane, each switch with core's help (its info icon, or full help) and, for WAN pins and Only NATed traffic into tunnels, links to this page, then the tunnel list. The list is a standard OPNsense grid with one row per managed tunnel: its device and interface, endpoint, bound WAN, MTU and MSS clamp, IPv4 and IPv6 gateways with live status (drawn as on core's gateway page), monitor IPs, outbound NAT sources, gateway groups and findings. Every name links to the core page that owns it, and a gateway link opens that gateway's own edit dialog. The buttons at the end of a row are Edit, Firewall rules, Stop managing and Remove, with Rebind and Apply on the rows that need them. A second list holds the WireGuard instances the plugin does not manage, each with Adopt.</p>
     <figure class="shot">
-      <a href="images/tunnel-list.png"><img src="images/tunnel-list.png" width="3552" height="1974" loading="lazy" alt="The Upstream tunnels list: four managed tunnels, two on each WAN, with endpoint, bound WAN, MTU and MSS clamp, IPv4 and IPv6 gateways up, monitors, outbound NAT sources, gateway groups and no findings"></a>
-      <figcaption>The tunnel list in service: four tunnels, two bound to each WAN, every IPv4 and IPv6 gateway up and no findings. From a live firewall, with names and addresses replaced by illustrative ones; the monitor IPs are real public resolvers. Select the image for full size.</figcaption>
+      <a href="images/tunnel-list.png"><img src="images/tunnel-list.png" width="3552" height="1974" loading="lazy" alt="The Upstream tunnels list: four managed tunnels, two on each WAN, with endpoint, bound WAN, MTU and MSS clamp, IPv4 and IPv6 gateways up, monitors, outbound NAT sources, gateway groups, no findings, and the buttons Edit, Firewall rules, Stop managing and Remove on each row"></a>
+      <figcaption>The tunnel list: four tunnels, two bound to each WAN, every IPv4 and IPv6 gateway up and no findings. The buttons at the end of each row are, from the left, Edit, Firewall rules, Stop managing and Remove. This is the plugin's page with example data: names and addresses are illustrative, the monitor IPs are real public resolvers. Select the image for full size.</figcaption>
     </figure>
 
     <h2 id="create">Create</h2>
@@ -157,7 +157,7 @@
       <li>at most one gateway per IP version on that interface. The health mirror has nothing to mark down on a tunnel without a gateway;</li>
       <li>a WAN to leave by whose own gateway is saved, as described next.</li>
     </ul>
-    <p id="saved-gateway"><strong>Save the WAN's gateway once.</strong> On a WAN that gets its address from the provider, by DHCP for example, core makes the gateway by itself. It is listed on System: Gateways: Configuration, but core does not store it until someone saves it there. The plugin works with stored gateways only. Until then the WAN is missing from its lists, which say <em>(no saved IPv4 gateway)</em> or <em>(no saved IPv6 gateway: …)</em> when there is none at all, and a route you made through that gateway shows <code>wan-unavailable</code>. To store it, open the gateway on that page, select Save, then Apply. For a tunnel whose server has an IPv6 address, do this with the WAN's IPv6 gateway. Core leaves <em>Disable Gateway Monitoring</em> ticked on such a gateway, so the plugin cannot see that WAN fail: clear it and give the gateway a <em>Monitor IP</em>.</p>
+    <p id="saved-gateway"><strong>Save the WAN's gateway once.</strong> On a WAN that gets its address from the provider, by DHCP for example, core makes the gateway by itself. It is listed on System: Gateways: Configuration, but core does not store it until someone saves it there. The plugin works with stored gateways only. Until then the WAN is missing from its lists, which say <em>(no saved IPv4 gateway: …)</em> or <em>(no saved IPv6 gateway: …)</em> when there is none at all, and a route you made through that gateway shows <code>wan-unavailable</code>. To store it, open the gateway on that page, select Save, then Apply. For a tunnel whose server has an IPv6 address, do this with the WAN's IPv6 gateway. Core leaves <em>Disable Gateway Monitoring</em> ticked on such a gateway, so the plugin cannot see that WAN fail: clear it and give the gateway a <em>Monitor IP</em>.</p>
     <p>The plugin also adopts a tunnel that does not meet these yet, and then says what is missing. Leave these unmanaged: site-to-site tunnels, servers that remote clients connect to, and instances with several peers. The plugin is not made for them.</p>
 
     <h3 id="adopt-steps">The steps in order</h3>
@@ -174,8 +174,8 @@
     <ul>
       <li><strong>The plugin cannot use the tunnel's WAN.</strong> The list shows <code>wan-unavailable</code>. What WAN pins would block depends on the reason:
         <ul>
-          <li>The plugin cannot tell which interface the WAN is, for example because its gateway was never saved. WAN pins would block the tunnel's connection to its server on every interface. A tunnel that works now would stop when it next has to open a new connection to its server.</li>
-          <li>The WAN's gateway is disabled, but its interface is not. WAN pins would block the connection on every interface but that WAN's. The tunnel would stop when a new connection to its server leaves by another one, which can happen because core sets no route through a disabled gateway.</li>
+          <li>The plugin cannot tell which interface the WAN is, for example because its gateway was never saved. WAN pins would block the tunnel's connection to its server on every interface. A tunnel that works now would stop at its next new connection to its server, and one that you are creating or rebinding would not connect.</li>
+          <li>The WAN's gateway is disabled, but its interface is not. WAN pins would block the connection on every interface but that WAN's. The tunnel would stop, or not connect, if its next new connection leaves by another one. That can happen because core sets no route through a disabled gateway.</li>
         </ul>
         <a href="#saved-gateway">Save the gateway</a>, or enable it and its interface, before you let the rule block. Until then, leave Enabled off for WAN pins. Edit and Settings do not give this warning.</li>
       <li><strong>There is no outbound NAT (<code>nat-missing</code>).</strong> The rule for only NATed traffic would drop everything your networks send into the tunnel, or all of it for one IP version. Add <a href="#outbound-nat">outbound NAT</a>, or see <a href="#routed-without-nat">A tunnel that routes without NAT</a>.</li>
@@ -334,7 +334,7 @@
 
     <h2 id="settings">Settings</h2>
     <figure class="shot">
-      <a href="images/settings.png"><img src="images/settings.png" width="2032" height="2134" loading="lazy" alt="The plugin's Settings pane with every switch on and its help shown, including the links to this page under WAN pins and Only NATed traffic into tunnels"></a>
+      <a href="images/settings.png"><img src="images/settings.png" width="2032" height="2543" loading="lazy" alt="The plugin's Settings pane with every switch on and its help shown, including the links to this page under WAN pins and Only NATed traffic into tunnels"></a>
       <figcaption>The Settings pane with each switch's help open: WAN pins and Only NATed traffic into tunnels link their sections of this page. Select the image for full size.</figcaption>
     </figure>
     <div class="table-wrap">
