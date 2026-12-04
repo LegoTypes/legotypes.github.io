@@ -56,7 +56,7 @@
     <p>By default the fallback keeps everyone resolving. You can choose, instead, that some clients get <code>REFUSED</code> for internet names while no tunnel is up, so their lookups never leave by the WAN:</p>
     <ul>
       <li><strong>Fail closed on</strong>: interfaces, such as a VLAN whose traffic must only ever use the tunnels.</li>
-      <li><strong>Fail closed for networks</strong>: source networks routed to the firewall, such as a Tailscale tailnet (<code>100.64.0.0/10</code> and <code>fd7a:115c:a1e0::/48</code>).</li>
+      <li><strong>Fail closed for networks</strong>: source networks routed to the firewall, such as a Tailscale tailnet or the devices of a VPN server.</li>
       <li><strong>Fall back to Unbound's own forwarders</strong> off: every client fails closed.</li>
     </ul>
     <p>The firewall's own lookups from <code>127.0.0.1</code> are never refused. Local names keep resolving for a fail-closed client: host overrides and their reverse records, the system domain, DHCP lease names, domain overrides and the private reverse zones.</p>
@@ -65,7 +65,11 @@
 
     <h3 id="covers">Which clients are covered</h3>
     <p><strong>Fail closed on</strong> takes the networks of the interface's own addresses. A LAN interface with <code>192.168.1.1/24</code> covers every device in <code>192.168.1.0/24</code>.</p>
-    <p>A tunnel interface can have a single address instead, such as a VPN server with <code>10.10.0.1/32</code>. That is the firewall's own end of the tunnel and says nothing about what is inside it. Enter the network inside the tunnel, for example <code>10.10.0.0/24</code>, under <strong>Fail closed for networks</strong>.</p>
+    <p>A tunnel interface can have a single address instead. That is the firewall's own end of the tunnel and says nothing about what is inside it. Enter the network inside the tunnel under <strong>Fail closed for networks</strong>:</p>
+    <ul>
+      <li><strong>Tailscale</strong>: the firewall has one address of the tailnet, such as <code>100.64.0.1/32</code>. The tailnet's devices are in <code>100.64.0.0/10</code> and <code>fd7a:115c:a1e0::/48</code>.</li>
+      <li><strong>Your own VPN server</strong>: with <code>10.10.0.1/32</code> on the firewall and the devices in <code>10.10.0.0/24</code>, enter <code>10.10.0.0/24</code>.</li>
+    </ul>
     <p>For IPv6, the interface's global and unique local (ULA) networks are covered. OPNsense advertises such an address as the DNS server by default, so clients use it. If yours ask the firewall at its link-local address instead, block DNS to <code>fe80::/10</code> on that interface, or turn the fallback off, which covers every client.</p>
     <p>The local names that keep resolving are read once a minute. <code>configctl unboundupstream evaluate</code> picks up a new host override or lease at once.</p>
 
