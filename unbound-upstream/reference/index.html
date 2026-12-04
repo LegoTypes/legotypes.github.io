@@ -150,13 +150,36 @@
         <tr><td>None: the plugin is off</td><td>Enable is off.</td></tr>
         <tr><td>None: no gateway group, or it was not found</td><td>The plugin does not know the tunnels, so it writes no rule.</td></tr>
         <tr><td>Being verified</td><td>The firewall's rules have just changed. The next check is at most a minute away.</td></tr>
-        <tr><td>Not loaded yet</td><td>The rules are saved, and the firewall does not hold them yet. If it stays, look for an error in the firewall's rules.</td></tr>
-        <tr><td>… until the next filter reload</td><td>The firewall still holds the rules of the setting before.</td></tr>
-        <tr><td>Packet filtering is off</td><td>The whole firewall is switched off, so no rule blocks anything.</td></tr>
+        <tr><td>Not loaded yet: the rules do not block</td><td>The rules are set to block, and a block rule is missing or not as it should be. Select Apply once. If it stays, look at the states in the table.</td></tr>
+        <tr><td>Not loaded yet</td><td>The same for rules that only log.</td></tr>
+        <tr><td>Blocking, although set to log only, until the next filter reload</td><td>The block rules of the setting before are still loaded. Select Apply once.</td></tr>
+        <tr><td>Blocking, although set to none, until the next filter reload</td><td>The same, with Create off.</td></tr>
+        <tr><td>Still blocking, until the next filter reload</td><td>The same, with the plugin off or without its gateway group.</td></tr>
+        <tr><td>Rules of the previous setting are in pf until the next filter reload. They block nothing.</td><td>Pass or log-only rules of the setting before are still loaded. They go at the next reload.</td></tr>
+        <tr><td>Only for the address last used</td><td>The only rules are for a resolver that the plugin used before. They go once nothing uses it any more.</td></tr>
+        <tr><td>Not known: pf could not be read</td><td>The plugin could not read the firewall's rules. It tries again within a minute.</td></tr>
+        <tr><td>Packet filtering is off: no rule blocks anything</td><td>The whole firewall is switched off.</td></tr>
       </tbody>
     </table>
     </div>
-    <p>An ID opens the rule on Firewall &gt; Rules, alone and without its neighbours. While the rules block, the page also shows how many packets they have blocked.</p>
+    <p id="rule-states">Each rule in the table has a state of its own:</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>State</th><th>What it means</th></tr></thead>
+      <tbody>
+        <tr><td>pass</td><td>Loaded. DNS through this tunnel is let through.</td></tr>
+        <tr><td>blocking</td><td>Loaded, and it blocks.</td></tr>
+        <tr><td>log only</td><td>Loaded. It logs and blocks nothing.</td></tr>
+        <tr><td>not loaded yet</td><td>The firewall does not hold the rule. Select Apply once. If it stays, look for an error in the firewall's rules.</td></tr>
+        <tr><td>not as the plugin writes it</td><td>The firewall holds the rule, but its text is different. Select Apply once. If it stays, look at the rule by its ID.</td></tr>
+        <tr><td>still in pf until the next reload</td><td>A rule that the settings no longer ask for.</td></tr>
+        <tr><td>being verified</td><td>The firewall's rules have just changed. Wait a minute.</td></tr>
+        <tr><td>not known</td><td>The firewall's rules could not be read.</td></tr>
+        <tr><td>packet filtering is off</td><td>The rule is loaded, but the whole firewall is switched off.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>An ID opens the rule on Firewall &gt; Rules, alone and without its neighbours. While the rules block, the page also shows how many packets they have blocked. <em>counter not armed</em> means that the counting rule is not ready. It is filled again within a minute, and the other block rule works without it.</p>
 
     <h3 id="write-your-own">Writing the rules yourself</h3>
     <p>If you prefer your own rules, one floating rule for each resolver is enough. It blocks everything that goes out to the resolver, except through the tunnels you name.</p>
