@@ -102,6 +102,10 @@
 
     <h2 id="working">Is it working?</h2>
     <p>The table on <strong>System &gt; Gateways &gt; WAN Failover</strong> shows each WAN now:</p>
+    <figure class="shot">
+      <a href="images/wan-failover.png"><img src="images/wan-failover.png" width="2418" height="980" loading="lazy" alt="The WAN Failover page in use: Enable on, Dry run off, two WAN gateways, a failback delay of 10 minutes, and the table with both WANs in service, no loss and judged clean"></a>
+      <figcaption>The plugin in use, with Dry run off. Both WANs are in service and clean. The gateways' names are made up. Select the image for full size.</figcaption>
+    </figure>
     <div class="table-wrap">
     <table>
       <thead><tr><th>Held</th><th>What it means</th></tr></thead>
@@ -113,6 +117,7 @@
       </tbody>
     </table>
     </div>
+    <p><strong>Status</strong> is what OPNsense itself reports for the gateway. <code>none</code> means no problem.</p>
     <p><strong>Failback</strong> shows how long the connections still wait. What happened before is in the <strong>WAN Failover Log</strong>.</p>
 
     <h2 id="uninstall">Upgrade and uninstall</h2>
