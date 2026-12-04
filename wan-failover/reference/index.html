@@ -140,12 +140,19 @@
 
     <h3 id="ipv6">IPv6</h3>
     <p>The plugin holds only IPv4 gateways. The IPv6 gateway of the same WAN is a gateway of its own, and OPNsense judges it with its own thresholds.</p>
-    <ul>
-      <li><strong>Addresses from one provider.</strong> A device's IPv6 address comes from the WAN that gave your network its prefix. Sent out of the other WAN, its packets are usually dropped, and replies would come back to the first WAN.</li>
-      <li><strong>Only one WAN has IPv6.</strong> Then there is no other WAN to move to.</li>
-      <li><strong>During a hold,</strong> IPv6 goes on over the held WAN, with the loss that it has. If that WAN is down altogether, IPv6 stops, and most programs go on over IPv4.</li>
-      <li><strong>Do you translate IPv6 prefixes (NPTv6)?</strong> Then the other WAN can carry the traffic. Use a gateway group for IPv6 and OPNsense's own <em>Failover States</em> for it.</li>
-    </ul>
+    <p><strong>During a hold,</strong> IPv6 goes on over the held WAN, with the loss that it has. If that WAN is down altogether, IPv6 stops, and most programs go on over IPv4.</p>
+    <p>Why IPv6 does not move depends on your setup:</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Your IPv6</th><th>What happens</th></tr></thead>
+      <tbody>
+        <tr><td>On one WAN only</td><td>There is no other WAN to move it to.</td></tr>
+        <tr><td>On both WANs</td><td>Each of your networks takes its addresses from one WAN. The other provider usually drops packets that come from them.</td></tr>
+        <tr><td>Through a tunnel broker, such as Hurricane Electric</td><td>The tunnel runs over the IPv4 address of one WAN, and the broker accepts it only from there. OPNsense keeps it on that WAN, also during a hold.</td></tr>
+        <tr><td>Translated by the firewall, with NPTv6 or NAT</td><td>The other WAN can carry it. Use an IPv6 gateway group, and OPNsense's own <em>Failover States</em> on its gateways.</td></tr>
+      </tbody>
+    </table>
+    </div>
 
     <h2 id="cli">Command line</h2>
     <p>From a shell, as root:</p>

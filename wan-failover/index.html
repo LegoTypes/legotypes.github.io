@@ -58,8 +58,8 @@
       <li><strong>It touches only its own holds.</strong> A gateway that you forced down stays down until you release it.</li>
       <li><strong>It adds no firewall rules.</strong> In your configuration it writes only <em>Mark Gateway as Down</em> and a record of the hold.</li>
     </ul>
-    <p id="ipv6"><strong>Why only IPv4?</strong> With IPv4, the firewall translates addresses, so a connection can start again over the other WAN. With IPv6, your devices normally use addresses from one provider, and the other provider does not carry them. Taking the IPv6 gateway out would not move that traffic.</p>
-    <p>So IPv6 stays with OPNsense. While the plugin holds a WAN, only IPv4 leaves it. <a href="reference/#ipv6">More about IPv6</a>, and <a href="reference/#how">how it works in detail</a>.</p>
+    <p id="ipv6"><strong>What about IPv6?</strong> The plugin moves only IPv4. With IPv4, the firewall translates addresses, so a connection can start again over the other WAN. Your IPv6 addresses normally belong to one provider, and the other one does not carry them.</p>
+    <p>So while the plugin holds a WAN, IPv4 leaves it and IPv6 stays on it. See <a href="reference/#ipv6">what that means for your setup</a>, and <a href="reference/#how">how it works in detail</a>.</p>
 
     <h2 id="configuration">Configuration</h2>
     <p>You need two WANs whose gateways are saved and monitored. OPNsense does not store the gateway of a WAN with DHCP until you save it once: open it on <strong>System &gt; Gateways &gt; Configuration</strong>, clear <em>Disable Gateway Monitoring</em>, enter a <em>Monitor IP</em>, select Save, then Apply.</p>
