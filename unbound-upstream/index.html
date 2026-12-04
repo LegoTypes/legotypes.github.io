@@ -41,6 +41,8 @@
     </ul>
     <p><strong>Why it needs firewall rules.</strong> They are the safety net. When a tunnel restarts, the system deletes the route to the resolver. Until the plugin has put it back, Unbound's queries to the resolver would leave by the WAN unencrypted. The block rules stop them during that gap.</p>
 
+    <p>So far the plugin has been tested with WireGuard tunnels only.</p>
+
     <h2 id="how">How it works</h2>
     <ul>
       <li><strong>At run time, through Unbound's control channel.</strong> Switching is a forward change in the running Unbound, never a restart. The probe that checks a resolver answers always asks for the root. A recovered member is used again only after the failback delay.</li>
@@ -60,6 +62,22 @@
     <p>The firewall's own lookups from <code>127.0.0.1</code> are never refused. Local names keep resolving for a fail-closed client: host overrides and their reverse records, the system domain, DHCP lease names, domain overrides and the private reverse zones.</p>
     <p>The set lives in an Unbound view, in the plugin's own file in core's <code>unbound.opnsense.d</code> include directory. Unbound loads it at every start already refused, so the set is refused from the first query after a boot, a restart or an upgrade, and lifted once a member is in use. Falling back arms the refuse again before the root returns to the forwarders. Apply restarts Unbound once when the set's networks change.</p>
     <p>The page's <strong>Fail closed</strong> row shows the set and its state: off (no set), armed, lifted, not loaded (Unbound down or not started yet), not armed (with the reason and the remedy), stuck, or a fault with its message.</p>
+
+    <h3 id="covers">Which clients are covered</h3>
+    <p><strong>Fail closed on</strong> takes the networks of the interface's own addresses. A LAN interface with <code>192.168.1.1/24</code> covers every device in <code>192.168.1.0/24</code>.</p>
+    <p>A tunnel interface can have a single address instead, such as a VPN server with <code>10.10.0.1/32</code>. That is the firewall's own end of the tunnel and says nothing about what is inside it. Enter the network inside the tunnel, for example <code>10.10.0.0/24</code>, under <strong>Fail closed for networks</strong>.</p>
+    <p>For IPv6, the interface's global and unique local (ULA) networks are covered. OPNsense advertises such an address as the DNS server by default, so clients use it. If yours ask the firewall at its link-local address instead, block DNS to <code>fe80::/10</code> on that interface, or turn the fallback off, which covers every client.</p>
+    <p>The local names that keep resolving are read once a minute. <code>configctl unboundupstream evaluate</code> picks up a new host override or lease at once.</p>
+
+    <h3 id="other-resolvers">Clients that also use another resolver</h3>
+    <p>Failing closed decides what Unbound answers. A client that has another resolver can still ask that one.</p>
+    <p><strong>Tailscale</strong> tries its other nameservers after a <code>REFUSED</code>. Make the firewall the tailnet's only global nameserver: "Override DNS servers" on, and "Use with exit node" on when the firewall is the exit node.</p>
+    <p><strong>DNS over HTTPS and iCloud Private Relay</strong> do not ask Unbound at all. Their lookups are encrypted, so you may be happy to leave them: Private Relay is made for privacy too. To have these clients use the firewall instead:</p>
+    <ul>
+      <li>Block the services by name: under <b>Services → Unbound DNS → Blocklists</b>, choose the list <b>DoH/VPN/TOR/Proxy Bypass</b> and turn on <b>Return NXDOMAIN</b> (an advanced option). <b>Source Net(s)</b> restricts it to some networks. The list also blocks VPN, Tor and proxy services, and Private Relay. To keep Private Relay, add <code>mask.icloud.com</code> and <code>mask-h2.icloud.com</code> under <b>Allowlist Domains</b>.</li>
+      <li>Add <code>use-application-dns.net</code> under <b>Blocklist Domains</b> in the same entry. It turns off Firefox's default DNS over HTTPS and is not in the list.</li>
+      <li>A blocklist only sees names that are asked of the firewall. For devices with a resolver's address built in, add firewall rules that block the known addresses of these resolvers, and port 853 for DNS over TLS.</li>
+    </ul>
 
     <h2 id="settings">Settings</h2>
     <p>On <strong>Services &gt; Unbound DNS &gt; Upstream via Gateway</strong>, with its log under <strong>Upstream via Gateway Log</strong>.</p>
@@ -105,7 +123,7 @@ configctl unboundupstream stop       # undo tunnel mode now (the minute job re-e
         <tr><td>The servers you set under Query Forwarding or DNS over TLS, such as Quad9 or Cloudflare</td><td>The fallback is in use: the plugin is off, dry run is on, no tunnel is usable, or the plugin refuses the tunnel. The page's <strong>Mode</strong>, its notes and <strong>Next action</strong> say which.</td></tr>
         <tr><td>Your own internet provider, or your WAN address</td><td>The fallback is in use and Unbound has no forwarders, so it resolves by itself through the WAN, or its forwarders are your provider's own. Or the device does not use the firewall for DNS.</td></tr>
         <tr><td>Nothing: the test does not load, and other names do not resolve either</td><td>No tunnel is usable and this device <a href="#fail-closed">fails closed</a>: it is refused instead of answered from outside the tunnels. The page's <strong>Fail closed</strong> row reads armed.</td></tr>
-        <tr><td>Cloudflare or another public resolver, while the page says the tunnel is in use</td><td>Usually the device, not the firewall: the browser's own DNS over HTTPS, or iCloud Private Relay.</td></tr>
+        <tr><td>Cloudflare or another public resolver, while the page says the tunnel is in use</td><td>Usually the device, not the firewall: the browser's own DNS over HTTPS, or iCloud Private Relay. See <a href="#other-resolvers">Clients that also use another resolver</a>.</td></tr>
       </tbody>
     </table>
     </div>
@@ -114,24 +132,8 @@ configctl unboundupstream stop       # undo tunnel mode now (the minute job re-e
     <p>Unbound may still answer from its cache just after a switch, so ask again a minute later. The firewall's own lookups always fall back: while no tunnel is usable, this check shows the fallback even when your clients are refused.</p>
     <p>A leak test shows where DNS goes now, not what happens when a tunnel restarts. That is what the firewall rules are for: the page's <strong>Rules loaded</strong> row shows whether they are in place.</p>
 
-    <h2 id="limits">Limits</h2>
-    <ul>
-      <li>WireGuard is the only tunnel type tested.</li>
-      <li>A client querying from an IPv6 link-local address is not covered by a fail-closed interface. Mitigation: advertise a ULA or global address as the DNS server, as core does by default; block DNS to <code>fe80::/10</code> on those interfaces; or turn the fallback off, which covers link-local clients too.</li>
-      <li>Selecting an interface under <b>Fail closed on</b> covers the devices in the networks of its own addresses: an interface with <code>192.168.1.1/24</code> covers all of <code>192.168.1.0/24</code>. An interface whose address is a single host, such as a VPN server with <code>10.10.0.1/32</code>, has no such network. Selecting it covers the firewall's own address there and none of the devices behind it, so while no tunnel is usable they are answered through the fallback instead of refused. Mitigation: add the addresses of those devices, for example <code>10.10.0.0/24</code>, under <b>Fail closed for networks</b>.</li>
-      <li>A device that uses DNS over HTTPS or iCloud Private Relay resolves elsewhere, also when it is refused. Its lookups are encrypted, so this may be acceptable to you: Private Relay is made for privacy too. Where it is not, in this order:
-        <ul>
-          <li>Block the services by name: under <b>Services → Unbound DNS → Blocklists</b>, choose the list <b>DoH/VPN/TOR/Proxy Bypass</b> and turn on <b>Return NXDOMAIN</b> (an advanced option). <b>Source Net(s)</b> limits it to some networks. The list also blocks VPN, Tor and proxy services, and Private Relay. To keep Private Relay, add <code>mask.icloud.com</code> and <code>mask-h2.icloud.com</code> under <b>Allowlist Domains</b>.</li>
-          <li>Add <code>use-application-dns.net</code> under <b>Blocklist Domains</b> in the same entry. It turns off Firefox's default DNS over HTTPS and is not in the list.</li>
-          <li>A blocklist only sees names that are asked of the firewall. For devices with a resolver's address built in, add firewall rules that block the known addresses of these resolvers, and port 853 for DNS over TLS.</li>
-        </ul>
-      </li>
-      <li>Tailscale treats <code>REFUSED</code> as a soft error and takes another nameserver's answer. Mitigation: make the firewall the tailnet's only global nameserver ("Override DNS servers" on, and "Use with exit node" on when the firewall is the exit node).</li>
-      <li>A name created after the last minute's evaluation (a new host override or lease) is refused for a fail-closed client until the next one. Mitigation: <code>configctl unboundupstream evaluate</code> runs one at once.</li>
-      <li>An upgrade of the package falls back to Unbound's own forwarders for about a minute while the old version is removed; a fail-closed set stays refused through it.</li>
-    </ul>
-
-    <h2 id="uninstall">Uninstall</h2>
+    <h2 id="uninstall">Upgrade and uninstall</h2>
+    <p>During an upgrade of the package, Unbound uses its own forwarders for about a minute, until the new version takes over. Clients that fail closed stay refused through it.</p>
     <p>Uninstall from <strong>System &gt; Firmware &gt; Plugins</strong>. The removal returns Unbound to its own forwarders and takes the plugin's route, rules, minute job and view with it. If it cannot finish, the plugin's log names the commands to run.</p>
 
     <h2 id="source">Source and install</h2>
