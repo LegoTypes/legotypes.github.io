@@ -11,7 +11,8 @@ no Jekyll (`.nojekyll`), no external scripts or fonts.
 | `/` | Landing: the plugins as a card grid, and a pointer to the install guide |
 | `/install/` | Adding the signed LegoTypes package repository to OPNsense: the command that does it, the signing-key fingerprint and how to check it, the steps by hand, updates and removal |
 | `/install/install.sh` | The script that command downloads, checks against the sha256 the page pins, and runs |
-| `/wg-upstream-tunnels/` | `os-wg-client-tunnels`: why, what it builds and enforces, settings, findings, command line |
+| `/wg-upstream-tunnels/` | `os-wg-client-tunnels`, the guide: why, how it works, creating, adopting and editing a tunnel, the two block rules |
+| `/wg-upstream-tunnels/reference/` | The same plugin in detail: settings, findings, rules, outbound NAT, health mirror, command line |
 | `/wg-upstream-tunnels/after-setup/` | What is left to core's pages after Create: gateway groups, policy rules, failing closed, kill states, DNS choices |
 | `/wan-failover/` | `os-wan-failover`: holding a lossy WAN out, moving connections, restarting Tailscale |
 | `/unbound-upstream/` | `os-unbound-upstream`: Unbound's root zone through a gateway group, the fallback, failing closed |
