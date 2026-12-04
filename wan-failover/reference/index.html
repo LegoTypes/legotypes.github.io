@@ -181,6 +181,7 @@
         <tr><td>lossy, no IPv4 good enough to use instead</td><td>No WAN gateway works well enough to change to.</td></tr>
         <tr><td>lossy, and IPv4 on the same link is too</td><td>IPv4 would take the same lossy link.</td></tr>
         <tr><td>lossy, the rule is not loaded yet</td><td>The firewall's rules are about to be loaded again.</td></tr>
+        <tr><td>checking whether it is refused</td><td>The firewall's rules have changed since the last look. It clears within a minute.</td></tr>
       </tbody>
     </table>
     </div>
@@ -193,6 +194,7 @@
         <tr><td>log only</td><td>The rule is loaded and only logs.</td></tr>
         <tr><td>not loaded yet</td><td>The firewall's rules do not have it yet. The plugin asks for them to be loaded again.</td></tr>
         <tr><td>being verified</td><td>The firewall's rules have changed since the last look. It clears within a minute.</td></tr>
+        <tr><td>none: …</td><td>There is no rule, and the reason is given: for example, the plugin is off or the gateway is disabled.</td></tr>
         <tr><td>resets: …</td><td>The same for the rule that resets connections.</td></tr>
       </tbody>
     </table>
