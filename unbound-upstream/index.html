@@ -65,7 +65,12 @@
     <h2 id="configuration">Configuration</h2>
     <p>You need a gateway group with your tunnels in it, all IPv4 or all IPv6, and every gateway in it monitored. The plugin <a href="../wg-upstream-tunnels/">WireGuard Upstream Tunnels</a> can build the tunnels.</p>
     <p>You also need the address of the VPN's resolver. It has to validate DNSSEC, and no gateway may use it as its monitor address.</p>
-    <p><strong>If you already send Unbound through a tunnel by hand</strong>, first delete that forwarder and the static route to the resolver. Apply refuses to turn the plugin on while they are there. Keep your normal forwarders: they are the fallback.</p>
+    <p><strong>If you already send Unbound through a tunnel by hand</strong>, take that setup out first. Apply refuses to turn the plugin on while it is there:</p>
+    <ul>
+      <li>Note down your forwarder to the VPN's resolver and your static route to it.</li>
+      <li>Delete both. Clear <strong>Outgoing Network Interfaces</strong> in Unbound's general settings, if it is set. Keep your normal forwarders: they are the fallback.</li>
+      <li><strong>From then until step 6 of <a href="#look-first">the next section</a>, your lookups leave by the WAN.</strong></li>
+    </ul>
     <p>Then, on <strong>Services &gt; Unbound DNS &gt; Upstream via Gateway</strong>:</p>
     <ol class="steps">
       <li>Turn on <strong>Enable</strong>. Leave <strong>Dry run</strong> on for now.</li>
@@ -76,27 +81,29 @@
     </ol>
     <figure class="shot" id="settings">
       <a href="images/settings.png"><img src="images/settings.png" width="2940" height="1760" loading="lazy" alt="The Upstream via Gateway settings of a new installation, ready for Apply: Enable and Dry run on, a gateway group, the default resolver 10.2.0.1, the failback delay 120, the fallback on, and under Firewall rules Create firewall rules on and Enabled: firewall rules off"></a>
-      <figcaption>The settings, ready for Apply. Dry run is on and the firewall rules only log, so DNS stays as it is. The group's name is made up. Select the image for full size.</figcaption>
+      <figcaption>The settings, ready for Apply. Dry run is on and the firewall rules only log, so the plugin leaves your DNS as it is. The group's name is made up. Select the image for full size.</figcaption>
     </figure>
-    <p>Your DNS has not changed yet. Go on with the next section, which ends with turning Dry run off. Every setting is explained in <a href="reference/#settings">the reference</a>.</p>
+    <p>The plugin has not changed your DNS yet. Go on with the next section, which ends with turning Dry run off. Every setting is explained in <a href="reference/#settings">the reference</a>.</p>
 
     <h2 id="look-first">Look before it acts</h2>
     <p>You can see everything the plugin would do before it does it. <strong>Dry run</strong> is about Unbound and the route. The two boxes under <strong>Firewall rules</strong> are about the rules. So you can turn on one after the other.</p>
+    <p><strong>Is the plugin already using the tunnel?</strong> Leave the settings as they are and do step 2 only. The table then reads <em>Blocking</em>, and the rules are in the same place. Turning Dry run on would take your DNS out of the tunnel.</p>
     <ol class="steps">
       <li><strong>Start with looking only.</strong> Apply the settings <a href="#configuration">as above</a>: Dry run on, Create firewall rules on, Enabled: firewall rules off.</li>
-      <li><strong>See the rules in their place.</strong> The <strong>Firewall rules</strong> table on the page should read <em>Log only. They block nothing.</em> Select <em>See them in the full list of rules</em>, and open the first group, <em>Automatically generated rules</em>. The plugin's rules are at its end: after OPNsense's own and before all of yours.</li>
-      <li><strong>See what they would block.</strong> Let them log for a day. Then open <strong>Firewall &gt; Log Files &gt; Plain View</strong>, which shows the last day, and search for the first eight characters of the ID of a rule that reads <em>log only</em>. No entry is good. <a href="reference/#log-entries">What an entry means</a>.</li>
+      <li><strong>See the rules in their place.</strong> The <strong>Firewall rules</strong> table on the page should read <em>Log only. They block nothing.</em> Select <em>See them in the full list of rules</em>, and open the first group, <em>Automatically generated rules</em>. The plugin's rules are near its end: after OPNsense's own and before all of yours.</li>
+      <li><strong>See what they would block.</strong> Let them log for a day. Then open <strong>Firewall &gt; Log Files &gt; Plain View</strong>, which shows the last day, and search for the first eight characters of the ID of each rule that reads <em>log only</em>. No entry is good. <a href="reference/#log-entries">What an entry means</a>.</li>
       <li><strong>See what the plugin would do.</strong> On the page, <strong>Next action</strong> names the tunnel it would use, once that tunnel has been healthy for the failback delay. A note <em>Tunnel mode refused</em> says <a href="reference/#refused">what to fix first</a>.</li>
       <li><strong>Let the rules block.</strong> Turn on <strong>Enabled: firewall rules</strong> and select Apply. The table should read <em>Blocking</em>.</li>
-      <li><strong>Move your DNS.</strong> Turn off <strong>Dry run</strong> and select Apply. The plugin now tests the resolver, and <strong>Mode</strong> changes to <em>tunnel</em>.</li>
+      <li><strong>Move your DNS.</strong> Turn off <strong>Dry run</strong> and select Apply. The plugin now tests the resolver, and <strong>Mode</strong> changes to <em>tunnel</em>. If it stays at <em>fallback</em>, look at <strong>Last direct check</strong>: <em>failed</em> means that the resolver gave no validated answer.</li>
       <li><strong>Check it</strong> with a leak test: see <a href="#working">Is it working?</a></li>
     </ol>
     <p><strong>To back out</strong>, change one setting and select Apply:</p>
     <ul>
-      <li><strong>Everything, at any step:</strong> turn off Enable. Unbound is back on its own forwarders, and the plugin's route and rules are gone.</li>
+      <li><strong>Everything, at any step:</strong> turn off Enable. Unbound is back on its own forwarders, and the plugin's route and rules are gone. A forwarder and route of your own that you deleted do not come back: add them again from your notes.</li>
       <li><strong>Only your DNS, after step 6:</strong> turn on Dry run. Unbound goes back to its own forwarders, and the rules stay.</li>
       <li><strong>Only the blocking, after step 5:</strong> turn off Enabled: firewall rules. The rules only log again, and your DNS stays where it is.</li>
     </ul>
+    <p>With the first two, clients that <a href="#fail-closed">fail closed</a> are no longer refused. Their lookups leave by the WAN too.</p>
     <figure class="shot" id="firewall-rules-table">
       <a href="images/firewall-rules.png"><img src="images/firewall-rules.png" loading="lazy" alt="The Firewall rules table on the plugin's page, reading Log only, they block nothing: a pass rule for DNS through each of two tunnels, and one rule, Nothing else may reach the resolver, on any interface to 10.2.0.1 with the state log only, each with its ID, and the log link beside the last"></a>
       <figcaption>The rules in log only, with two tunnels that share a resolver. An ID opens the rule on Firewall: Rules, and <em>log</em> opens the live log for it, with the newest entries only. The tunnels' names are made up. Select the image for full size.</figcaption>
@@ -116,7 +123,7 @@
     </table>
     </div>
     <p>The plugin uses the tunnel in all three cases. It asks first when you are about to use the tunnel without rules of its own that block.</p>
-    <p><strong>By hand.</strong> One floating rule for each resolver does the same job: block everything that goes out to the resolver, except through its tunnels. See <a href="reference/#write-your-own">Writing the rules yourself</a>.</p>
+    <p><strong>By hand.</strong> One floating rule for each resolver is usually enough: block everything that goes out to the resolver, except through its tunnels. See <a href="reference/#write-your-own">Writing the rules yourself</a>.</p>
 
     <h2 id="fail-closed">Failing closed</h2>
     <p>By default the fallback keeps everyone resolving. Instead, you can have clients refused while no tunnel is usable. They then get <code>REFUSED</code> for internet names, never an answer from outside the tunnels:</p>

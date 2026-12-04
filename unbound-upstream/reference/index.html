@@ -109,15 +109,10 @@
     <p>When the resolver's address changes, the old address can keep its rules for a while. The page marks them <em>the address last used</em>. They go once no query to it is left.</p>
 
     <h3 id="review-rules">Reviewing the firewall rules</h3>
-    <p>With Create on and Enabled off, the rules are in the place where they would block, and block nothing. To see them there:</p>
-    <ol class="steps">
-      <li>In the <strong>Firewall rules</strong> table on the plugin's page, select <em>See them in the full list of rules</em>. <strong>Firewall &gt; Rules</strong> opens with the rules of every interface.</li>
-      <li>Open the first group, <em>Automatically generated rules</em>. It is closed at first.</li>
-      <li>The plugin's rules are the ones that start with <em>Unbound upstream:</em>. They come after OPNsense's own rules and before all of yours.</li>
-    </ol>
+    <p>With Create on and Enabled off, the rules are in the place where they would block, and block nothing. How to get there is <a href="../#look-first">step 2 in the guide</a>. The plugin's rules are the ones that start with <em>Unbound upstream:</em>.</p>
     <figure class="shot" id="rules-list">
-      <a href="../images/rules-list.png"><img src="../images/rules-list.png" loading="lazy" alt="Firewall: Rules with the group Automatically generated rules open: at its end two pass rules of the plugin, one for each tunnel, and its log-only rule to 10.2.0.1, followed by the user's own floating rules"></a>
-      <figcaption>The plugin's rules in log only, at the end of the automatic ones and directly before the user's own. The names are made up. Select the image for full size.</figcaption>
+      <a href="../images/rules-list.png"><img src="../images/rules-list.png" loading="lazy" alt="Firewall: Rules with the group Automatically generated rules open: near its end two pass rules of the plugin, one for each tunnel, and its log-only rule to 10.2.0.1, followed by the user's own floating rules"></a>
+      <figcaption>The plugin's rules in log only, after OPNsense's own and before all of the user's. The names are made up. Select the image for full size.</figcaption>
     </figure>
     <p>OPNsense shows a rule that only logs with the green arrow of a pass rule. It does not pass anything: the packet goes on to the rules after it, and those decide. The description says <em>log only, blocks nothing</em>.</p>
 
@@ -133,9 +128,10 @@
     <table>
       <thead><tr><th>Entry</th><th>What it is</th><th>What to do</th></tr></thead>
       <tbody>
-        <tr><td>DNS (port 53) out of a WAN</td><td>A query to the resolver that leaves outside the tunnel. This is the leak that the rules are for.</td><td>Let the rules block.</td></tr>
+        <tr><td>DNS (port 53) out of a WAN</td><td>While the plugin uses the tunnel: Unbound's queries outside it. This is the leak that the rules are for. In dry run: a device that has the resolver as its DNS server.</td><td>Let the rules block. Give such a device the firewall as its DNS server first, or its DNS stops.</td></tr>
+        <tr><td>DNS (port 53) out of a tunnel that is not in your gateway group</td><td>Something uses the same resolver address through another tunnel.</td><td>It stops when the rules block. Let it ask the firewall first, or give it another resolver.</td></tr>
         <tr><td>A ping, or another port than 53</td><td>Something checks or uses the resolver's address for more than DNS.</td><td>It stops when the rules block. Point it to another address if you need it.</td></tr>
-        <tr><td>Anything that goes out to a local network</td><td>A device of yours has the resolver's address.</td><td>Sort out the address first. When the rules block, the firewall cannot reach that device.</td></tr>
+        <tr><td>Anything that goes out to a local network</td><td>A device of yours has the resolver's address.</td><td>Sort out the address first. When the rules block, nothing can reach that device through the firewall.</td></tr>
       </tbody>
     </table>
     </div>
@@ -148,7 +144,7 @@
     <table>
       <thead><tr><th>The line</th><th>What it means</th></tr></thead>
       <tbody>
-        <tr><td>Blocking</td><td>Every rule is loaded, and they block.</td></tr>
+        <tr><td>Blocking</td><td>Every block rule is loaded, and packet filtering is on.</td></tr>
         <tr><td>Log only. They block nothing.</td><td>Every rule is loaded, and they only log.</td></tr>
         <tr><td>None: left to you</td><td>Create is off. The plugin does not look at your own rules.</td></tr>
         <tr><td>None: the plugin is off</td><td>Enable is off.</td></tr>
@@ -163,12 +159,14 @@
     <p>An ID opens the rule on Firewall &gt; Rules, alone and without its neighbours. While the rules block, the page also shows how many packets they have blocked.</p>
 
     <h3 id="write-your-own">Writing the rules yourself</h3>
-    <p>If you prefer your own rules, one floating rule for each resolver is enough. It blocks everything that goes out to the resolver, except through the tunnels you name. You need no pass rule.</p>
-    <p><strong>Write the rule first</strong>, and turn off Create firewall rules after it. Then there is no moment without one.</p>
+    <p>If you prefer your own rules, one floating rule for each resolver is enough. It blocks everything that goes out to the resolver, except through the tunnels you name.</p>
+    <p>You need no pass rule, unless a rule of yours blocks outgoing DNS. The plugin's pass rules go away with Create off, so <a href="#write-your-pass">add one of your own</a> before that.</p>
+    <p><strong>Write your rules first</strong>, and turn off Create firewall rules after it. Then there is no moment without one.</p>
     <ol class="steps">
       <li><strong>Several tunnels with the same resolver:</strong> under <strong>Firewall &gt; Groups</strong>, add a group with the interfaces of these tunnels as its members, for example <code>dns_tunnels</code>, and apply. A rule with an inverted interface takes a single interface or group. With one tunnel you need no group.</li>
       <li>Under <strong>Firewall &gt; Rules</strong>, add a rule. Turn on <strong>advanced mode</strong> at the top of the form, and fill it in as in the table. Leave every other field as it is.</li>
-      <li>Save and apply. The rule must come before any floating rule of yours that passes outgoing traffic, because the first rule that matches decides.</li>
+      <li>Save, and check the row in the list before you apply. Its interface starts with <code>!</code>, and its destination is the resolver, not any.</li>
+      <li>The rule is in the group <em>Floating rules</em>, at its end. If a floating rule of yours above it passes outgoing traffic, move this one above that rule, because the first rule that matches decides. Then apply.</li>
       <li>On the plugin's page, turn off <strong>Create firewall rules</strong> and select Apply. If the plugin's rules were blocking and dry run is off, the page asks first.</li>
     </ol>
     <div class="table-wrap">
@@ -192,13 +190,18 @@
     </div>
     <p>In the firewall's own words, the rule is:</p>
 <pre><code>block drop out log quick on ! dns_tunnels inet from any to 10.2.0.1</code></pre>
-    <p>From then on the rule is yours to keep up to date:</p>
+    <p id="write-your-pass"><strong>The pass rule, only if a rule of yours blocks outgoing DNS:</strong> Action Pass, Quick on, Direction Out, Interface (rule) empty, Version as above, Protocol TCP/UDP, Destination the resolver, Destination Port 53. Its place is directly below the block rule above, and above your own rule that blocks DNS.</p>
     <ul>
-      <li><strong>A new tunnel:</strong> add its interface to the group. Until you do, the rule blocks DNS through that tunnel. It opens nothing.</li>
+      <li>The order matters. The block rule has to come first, as it stops what would leave outside the tunnels.</li>
+      <li>Leave the interface empty. OPNsense puts a rule for one interface or one group after all floating rules, where it would be too late.</li>
+    </ul>
+    <p>From then on the rules are yours to keep up to date:</p>
+    <ul>
+      <li><strong>A new tunnel:</strong> add its interface to the group. If you have no group yet, make one as in step 1 and choose it in the rule. Until you do, the rule blocks DNS through that tunnel. It opens nothing.</li>
       <li><strong>A new resolver address:</strong> change the destination, or add a rule for it.</li>
       <li><strong>Tunnels with different resolvers:</strong> one rule for each resolver, with the tunnels that use it.</li>
     </ul>
-    <p>The one difference to the plugin's rules: through the tunnels, yours lets everything reach the resolver, such as a ping. The plugin's let only DNS through.</p>
+    <p>The main difference to the plugin's rules: through the tunnels, yours lets everything reach the resolver, such as a ping. The plugin's let only DNS through.</p>
 
     <h2 id="refused">When the tunnel is refused</h2>
     <p>The plugin checks your setup every minute. If something would break the tunnel's DNS, it does not use the tunnel, and the page shows a line <em>Tunnel mode refused:</em> with the reason. Unbound is then on the fallback.</p>
@@ -269,7 +272,7 @@
       <thead><tr><th>Row</th><th>What it shows</th></tr></thead>
       <tbody>
         <tr><td>Mode</td><td><em>tunnel</em> or <em>fallback</em>, with <em>(dry run)</em> while dry run is on.</td></tr>
-        <tr><td>Member (tier)</td><td>The tunnel in use.</td></tr>
+        <tr><td>Member</td><td>The tunnel in use, and its tier.</td></tr>
         <tr><td>Live root forwarders</td><td>Where Unbound sends internet lookups now.</td></tr>
         <tr><td>Configured root forwarders</td><td>Your own forwarders, which are the fallback.</td></tr>
         <tr><td>Resolver route</td><td>The route to the resolver in use.</td></tr>
