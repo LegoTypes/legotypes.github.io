@@ -51,6 +51,7 @@
       <li><a href="#health">Health mirror</a></li>
       <li><a href="#settings">Settings</a></li>
       <li><a href="#findings">Findings</a></li>
+      <li><a href="#create-builds">What Create builds</a></li>
       <li><a href="#design">Design principles</a></li>
       <li><a href="#traps">Core traps it works around</a></li>
       <li><a href="#cli">Command line</a></li>
@@ -145,7 +146,7 @@
       <a href="images/create.png"><img src="images/create.png" width="2066" height="2466" loading="lazy" alt="The Create tunnel dialog, filled in and ready to save: a WireGuard config read with Load file, the name vpn-primary-1, the peer label us-west-12 from the file's name, the bound WAN, a monitor IP, LAN net as the NAT source, the MTU left empty, and the boxes for the two block rules all on"></a>
       <figcaption>The whole dialog, ready to save. Load file also filled in the peer label, from the file's name. The MTU stays empty, because Save measures it. The keys, names and server address are made up; the monitor IP is a real public resolver. Select the image for full size.</figcaption>
     </figure>
-    <p>Then send traffic to it: see <a href="after-setup/">After tunnel setup</a>. <a href="#create">Create</a> explains each field. If you want to see the plugin's rules before they block, start with <a href="#look-first">Look before it acts</a>.</p>
+    <p>Then send traffic to it: see <a href="after-setup/">After tunnel setup</a>. If you want to see the plugin's rules before they block, start with <a href="#look-first">Look before it acts</a>.</p>
     <p>Your tunnels are then listed on the same page, one row each, with their gateways' live status. Anything that needs your attention is under Findings, and every name links to the core page that owns it. The page also has the plugin's <a href="#settings">Settings</a>, and the WireGuard instances it does not manage yet, each with <a href="#adopting-existing-tunnels">Adopt</a>.</p>
     <figure class="shot">
       <a href="images/tunnel-list.png"><img src="images/tunnel-list.png" width="3558" height="1946" loading="lazy" alt="The Upstream tunnels list: four managed tunnels, two on each WAN, with endpoint, bound WAN, MTU and MSS clamp, IPv4 and IPv6 gateways up, monitors, outbound NAT sources, gateway groups, no findings, and the buttons Edit, Firewall rules, Stop managing and Remove on each row"></a>
@@ -153,58 +154,15 @@
     </figure>
 
     <h2 id="create">Create</h2>
-    <p>Paste or load the provider's wg-quick file, the <code>.conf</code> that most providers offer for download. If yours issues keys only through an API, generate such a file first. The file needs:</p>
+    <p>Every field has its own help in the dialog. These are the five things to know before you start:</p>
     <ul>
-      <li>one <code>[Peer]</code> section, and exactly one IPv4 address in <code>Address</code>;</li>
-      <li>an <code>Endpoint</code> with an IPv4 or a global IPv6 address, not a hostname, which could change its address behind the WAN pin. An IPv6 endpoint leaves by the WAN's IPv6 gateway, and a 6rd or 6to4 WAN cannot carry it.</li>
+      <li><strong>The file</strong> is the WireGuard <code>.conf</code> your provider offers for download. Its server must be an IP address, not a hostname.</li>
+      <li id="naming"><strong>The name</strong> cannot be changed later, and the server can. So name the tunnel for its WAN, like <code>vpn-primary-1</code>, not for its server. The server's name goes in Peer label.</li>
+      <li><strong>The WAN</strong> is not in the list? <a href="#saved-gateway">Save its gateway once</a>.</li>
+      <li><strong>The monitor IP</strong> must be an address nothing else uses, because all traffic to it goes through the tunnel. An IPv6 monitor must answer ping there, or the IPv6 gateway stays down.</li>
+      <li><strong>The networks</strong> need outbound NAT. Without it, the plugin's rule blocks what they send into the tunnel. Choose them under NAT sources, or copy them from a template tunnel. If the firewall's outbound NAT mode is Automatic or Disabled, <a href="#outbound-nat">change it</a> too.</li>
     </ul>
-    <p>Only five values are read: <code>PrivateKey</code> and <code>Address</code> from <code>[Interface]</code>, <code>PublicKey</code>, <code>PresharedKey</code> and <code>Endpoint</code> from <code>[Peer]</code>. DNS, MTU, AllowedIPs, keepalive and hook lines are ignored. The private key never reaches a command line, configd or a log.</p>
-    <p>Then fill in:</p>
-    <ul>
-      <li><strong>Name</strong>, for <a href="#naming">its use on your firewall</a>.</li>
-      <li><strong>Peer label</strong>, optional: the WireGuard peer's name, for the server the config connects to. Load file fills it from the file's name without <code>.conf</code>. Anything but letters, digits, <code>.</code>, <code>_</code> and <code>-</code> becomes <code>-</code>, and it has at most 64 characters. Left empty, the peer takes the tunnel's name.</li>
-      <li><strong>The WAN</strong> it should leave by. Its gateway has to be <a href="#saved-gateway">saved</a> once.</li>
-      <li><strong>Monitor IP</strong>, and with IPv6 an <strong>IPv6 monitor IP</strong>: addresses that nothing else uses, because they are routed through the tunnel. Pick an IPv6 monitor that answers ping through that tunnel. An address can answer from one exit server and not another, and one that never answers keeps the IPv6 gateway down.</li>
-      <li><strong>A template tunnel</strong>, whose gateway thresholds and outbound NAT rules are copied, or <strong>NAT sources</strong>. Both are optional.</li>
-    </ul>
-    <p>Create then builds, in one save:</p>
-    <ul>
-      <li>the WireGuard peer and instance;</li>
-      <li>the interface assignment, enabled and locked;</li>
-      <li>an IPv4 gateway with the monitor, and an IPv6 gateway with its own monitor that starts forced down until the health mirror releases it;</li>
-      <li>a <code>/32</code> (IPv4) or <code>/128</code> (IPv6) route to the endpoint via the chosen WAN gateway;</li>
-      <li>outbound NAT, per source and family.</li>
-    </ul>
-    <p>Create writes the outbound NAT rules but never changes the outbound NAT mode. While that is Automatic, core does not load them, and the result says so: see <a href="#outbound-nat">Outbound NAT</a>.</p>
-    <p>Four boxes, all on by default, say what the plugin's two block rules do for the new tunnel: Create and Enabled for WAN pins, and Create and Enabled for only NATed traffic. <a href="#review-rules">Reviewing the rules before they block</a> explains them. Afterwards they are under Firewall rules on the tunnel's row.</p>
-    <p>Its apply runs in the order that works: template reload (writes <code>wgN.conf</code>), routes (the endpoint route exists <em>before</em> the first handshake), WireGuard, interface registration, routes again (gateways and dpinger on the new device), filter reload.</p>
-    <p>The MTU is measured unless given: a don't-fragment ping bisection from the bound WAN's own address to the endpoint, minus WireGuard's overhead (60 bytes over IPv4, 80 over IPv6), kept within 1280–1420.</p>
-    <h3 id="naming">Name it for its use on your firewall, not its endpoint</h3>
-    <p>Providers retire servers, and a slow or blocked exit is fixed by loading another server's config. A tunnel named for its first server then has a wrong name, or needs a rename. The name is in many places:</p>
-    <ul>
-      <li>the instance, and the WireGuard peer when Peer label is left empty;</li>
-      <li>both gateways, <code>NAME</code> and <code>NAME-ipv6</code>;</li>
-      <li>the endpoint route's description, <code>wireguard - NAME</code>;</li>
-      <li>the interface description, without "-" and "_".</li>
-    </ul>
-    <p>Core cannot rename a gateway. You would take both gateways out of every gateway group and rule that uses them, delete them, add them again under the new name and put them back.</p>
-    <p>So name the tunnel for its WAN and its position there, which a new config does not change. Name the peer for its server, with Peer label. Load file fills that from the config file's name, also in Edit, so a server swap renames the peer in the same save, and no gateway, group or rule needs renaming.</p>
-    <p>For two WANs with two tunnels on each:</p>
-    <div class="table-wrap">
-    <table>
-      <thead><tr><th>Tunnel</th><th>Bound WAN</th><th>Gateways</th><th>Interface</th><th>Instead of</th></tr></thead>
-      <tbody>
-        <tr><td><code>vpn-primary-1</code></td><td>Primary</td><td><code>vpn-primary-1</code>, <code>vpn-primary-1-ipv6</code></td><td><code>vpnprimary1</code></td><td><code>us-west-12</code></td></tr>
-        <tr><td><code>vpn-primary-2</code></td><td>Primary</td><td><code>vpn-primary-2</code>, <code>vpn-primary-2-ipv6</code></td><td><code>vpnprimary2</code></td><td><code>us-west-31</code></td></tr>
-        <tr><td><code>vpn-secondary-1</code></td><td>Secondary</td><td><code>vpn-secondary-1</code>, <code>vpn-secondary-1-ipv6</code></td><td><code>vpnsecondary1</code></td><td><code>eu-north-08</code></td></tr>
-        <tr><td><code>vpn-secondary-2</code></td><td>Secondary</td><td><code>vpn-secondary-2</code>, <code>vpn-secondary-2-ipv6</code></td><td><code>vpnsecondary2</code></td><td><code>eu-north-23</code></td></tr>
-      </tbody>
-    </table>
-    </div>
-    <p>Illustrative names.</p>
-    <p>Conventions, by instance number N (device <code>wgN</code>): listen port <code>51820+N</code>, far gateway <code>10.2.0.(3+N)</code>, IPv6 next hop <code>fd00::N:2</code>, and with unique addressing the tunnel address <code>fd00::N:1/128</code>. Unique addressing exists because providers often hand every key the same IPv6 address and FreeBSD refuses a duplicate address on two interfaces.</p>
-
-    <p>A new tunnel carries nothing until a rule sends traffic to it. Add its gateways to your gateway groups on core's page, which <em>Tunnel references</em> in the dialog links to. <a href="after-setup/">After tunnel setup</a> covers groups, policy rules, failing closed, kill states and DNS.</p>
+    <p>A new tunnel carries nothing until a rule sends traffic to it: <a href="after-setup/">After tunnel setup</a> is the next step. For the details, see <a href="#create-builds">What Create builds</a>.</p>
 
     <h2 id="edit">Edit and server swap</h2>
     <p>Edit opens the same dialog, prefilled. The tunnel's identity (name, instance number, device, interface, gateway names) never changes, so gateway groups and rules that name it keep working. What it edits:</p>
@@ -433,6 +391,7 @@
 
     <h2 id="mtu">MTU and the MSS clamp</h2>
     <p>Providers announce an MSS that assumes a 1420-byte tunnel MTU. On a WAN with a smaller path MTU (mobile links are the usual case) a tunnel sized correctly at, say, 1376 drops the 1420-byte packets hosts send, and the packet-too-big notice goes to the NATed tunnel address, never to the LAN host. TLS handshakes hang.</p>
+    <p>Left empty, the MTU is measured: the plugin pings the endpoint from the bound WAN's address to find the largest packet that fits, and subtracts WireGuard's overhead (60 bytes over IPv4, 80 over IPv6). The result stays within 1280–1420.</p>
     <p>The plugin clamps TCP MSS to each tunnel's effective MTU, in both directions: MTU−40 for IPv4 and MTU−60 for IPv6.</p>
     <ul>
       <li><strong>Which tunnels.</strong> Every enabled one whose interface is assigned and enabled and whose MTU is in range, also an unbound one and one with a blocking finding.</li>
@@ -529,6 +488,18 @@
       </tbody>
     </table>
     </div>
+
+    <h2 id="create-builds">What Create builds</h2>
+    <p>All of it in one save. N is the number of the WireGuard instance, whose device is <code>wgN</code>.</p>
+    <ul>
+      <li><strong>Peer and instance</strong>, from the file's keys, addresses and endpoint. Its other lines, such as DNS and MTU, are ignored. The listen port is <code>51820+N</code>.</li>
+      <li><strong>Interface</strong>, assigned, enabled and locked.</li>
+      <li><strong>Gateways</strong>: <code>NAME</code> at <code>10.2.0.(3+N)</code>, and with IPv6 <code>NAME-ipv6</code> at <code>fd00::N:2</code>. The IPv6 one starts forced down, until the <a href="#health">health mirror</a> releases it.</li>
+      <li><strong>Route</strong> to the endpoint through the WAN you chose. An IPv6 endpoint needs the WAN's own IPv6 gateway: a 6rd or 6to4 WAN cannot carry it.</li>
+      <li><strong>Outbound NAT</strong>, one rule per network and IP version, or the template's rules.</li>
+    </ul>
+    <p><strong>Unique addressing</strong> gives the tunnel the IPv6 address <code>fd00::N:1/128</code> instead of the file's. Providers often hand out the same IPv6 address with every key, and FreeBSD refuses it on a second interface.</p>
+    <p><strong>The order of the apply</strong> is: WireGuard's file, routes, WireGuard, interface, routes again, filter. The endpoint's route is there before the first handshake, and the gateways get their routes once the device exists.</p>
 
     <h2 id="design">Design principles</h2>
     <ul>
