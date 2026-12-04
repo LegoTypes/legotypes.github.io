@@ -91,6 +91,7 @@ th { font-weight: 600; background: var(--surface); }
 .toc ol { list-style: none; padding: 0; margin: 0; }
 .toc li { margin: 0; }
 .toc a { display: block; padding: 0.3rem 0.6rem; color: var(--muted); text-decoration: none; border-left: 2px solid var(--border); }
+.toc ol ol a { padding: 0.15rem 0.6rem 0.15rem 1.5rem; font-size: 0.83rem; }
 .toc a:hover { color: var(--text); border-left-color: var(--accent); }
 .site-footer { border-top: 1px solid var(--border); color: var(--muted); font-size: 0.88rem; }
 .site-footer .inner { max-width: 1180px; margin: 0 auto; padding: 1.25rem 16px; }
