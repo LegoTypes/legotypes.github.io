@@ -39,6 +39,18 @@
       <li><strong>Turned off or removed.</strong> With the setting turned off again, the addresses it added leave the cache at once and the aliases at core's next update. Removing the package does the same and deletes its records. An upgrade keeps the setting and the addresses.</li>
     </ul>
 
+    <h2 id="look-first">Look before it acts</h2>
+    <p>Opening the page changes nothing, and it already shows what a flush would remove. The neighbor setting has no preview of its own, but core shows the table it reads.</p>
+    <ol class="steps">
+      <li><strong>Open the page.</strong> <strong>Firewall &gt; Diagnostics &gt; MAC Alias Cache</strong> lists your MAC aliases (<a href="#use">picture</a>). Read any warning at the top first. <code>configctl macaliascache status</code> prints the same as JSON.</li>
+      <li><strong>See what a flush would remove.</strong> Select an alias to expand it. An address marked <em>(cached only — removed by a flush)</em> goes, and one marked <em>(current, not yet cached)</em> is added.</li>
+      <li><strong>Check the devices behind them.</strong> If a device that is in use has an address marked as cached only, host discovery does not report that address now. After a flush, rules on the alias miss it until host discovery does.</li>
+      <li><strong>Flush.</strong> Select <strong>Flush &amp; rebuild</strong> and confirm. The result lists the addresses removed and added for each alias.</li>
+      <li><strong>See what the neighbor setting would add.</strong> On <strong>Interfaces &gt; Diagnostics &gt; NDP Table</strong>, find the MACs of an alias. The IPv6 addresses there that the page does not list as current under that MAC are the ones it adds, up to its <a href="#limits">limits</a>.</li>
+      <li><strong>Turn the setting on</strong> if you want them: see <a href="#neighbors">Addresses host discovery misses</a>.</li>
+    </ol>
+    <p><strong>To back out</strong> of the setting, untick it and select Apply: the addresses it added leave the aliases at core's next update. A flush cannot be undone, but an address it removed comes back once host discovery reports it again.</p>
+
     <h2 id="use">Using it</h2>
     <p><strong>Firewall &gt; Diagnostics &gt; MAC Alias Cache</strong> lists each MAC alias with its entries, the MACs that match, the addresses cached versus those host discovery reports now, and the aliases that nest it.</p>
     <figure class="shot">
