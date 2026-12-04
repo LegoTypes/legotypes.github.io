@@ -119,7 +119,13 @@ configctl unboundupstream stop       # undo tunnel mode now (the minute job re-e
       <li>WireGuard is the only tunnel type tested.</li>
       <li>A client querying from an IPv6 link-local address is not covered by a fail-closed interface. Mitigation: advertise a ULA or global address as the DNS server, as core does by default; block DNS to <code>fe80::/10</code> on those interfaces; or turn the fallback off, which covers link-local clients too.</li>
       <li>A point-to-point interface contributes only its own address. Mitigation: list its peers under Fail closed for networks.</li>
-      <li>A device that falls back to DNS over HTTPS or iCloud Private Relay when refused resolves elsewhere. Mitigation: firewall rules that block known DNS-over-HTTPS resolvers; a negative answer for <code>mask.icloud.com</code> and <code>mask-h2.icloud.com</code> turns Private Relay off on the network, and one for <code>use-application-dns.net</code> turns off Firefox's default DNS over HTTPS.</li>
+      <li>A device that uses DNS over HTTPS or iCloud Private Relay resolves elsewhere, also when it is refused. Mitigation, in this order:
+        <ul>
+          <li>Block the services by name: under <b>Services → Unbound DNS → Blocklists</b>, choose the list <b>DoH/VPN/TOR/Proxy Bypass</b> and turn on <b>Return NXDOMAIN</b> (an advanced option). <b>Source Net(s)</b> limits it to some networks. The list also turns Private Relay off, and blocks VPN, Tor and proxy services.</li>
+          <li>Add <code>use-application-dns.net</code> under <b>Blocklist Domains</b> in the same entry. It turns off Firefox's default DNS over HTTPS and is not in the list.</li>
+          <li>A blocklist only sees names that are asked of the firewall. For devices with a resolver's address built in, add firewall rules that block the known addresses of these resolvers, and port 853 for DNS over TLS.</li>
+        </ul>
+      </li>
       <li>Tailscale treats <code>REFUSED</code> as a soft error and takes another nameserver's answer. Mitigation: make the firewall the tailnet's only global nameserver ("Override DNS servers" on, and "Use with exit node" on when the firewall is the exit node).</li>
       <li>A name created after the last minute's evaluation (a new host override or lease) is refused for a fail-closed client until the next one. Mitigation: <code>configctl unboundupstream evaluate</code> runs one at once.</li>
       <li>An upgrade of the package falls back to Unbound's own forwarders for about a minute while the old version is removed; a fail-closed set stays refused through it.</li>
