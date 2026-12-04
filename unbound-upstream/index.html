@@ -28,6 +28,19 @@
     <p>A VPN provider usually runs a resolver inside its tunnels, and policy routing sends your clients' traffic through them. Unbound's own queries do not follow: it recurses, or forwards to the fixed servers set under Query Forwarding or DNS over TLS, and either way its queries leave by the firewall's default route, the WAN. Pointing Unbound's forwarders at the provider's resolver by hand breaks whenever the tunnel it is reached through goes down, and nothing switches it to another tunnel or back.</p>
     <p>The plugin makes the tunnels' gateway group decide. While the group has a usable member, Unbound's root zone forwards to that member's resolver, reached by a host route through that member's tunnel and kept off the WANs by a firewall rule. When the best member changes, so does the route. When none is usable, the root zone returns to Unbound's own forwarders (Query Forwarding or DNS over TLS), or to recursion, without flushing the cache. Either way, those lookups leave by the WAN. For clients whose lookups must only ever go through a tunnel, the plugin can withhold the fallback: while no tunnel is usable, the interfaces and networks you choose get <code>REFUSED</code> for internet names rather than an answer from outside the tunnels, and resolve again once a tunnel is back (see <a href="#fail-closed">Failing closed</a>).</p>
 
+    <h2 id="what">What it does</h2>
+    <p>Its main job is to send Unbound's internet lookups through your tunnels, and to keep that working when a tunnel fails:</p>
+    <ul>
+      <li><strong>Picks the tunnel.</strong> Every minute, and whenever a gateway changes, it reads the health of the tunnels in your gateway group and picks the best one.</li>
+      <li><strong>Points Unbound at the VPN's resolver.</strong> It changes the forwarder in the running Unbound, without a restart and without losing the cache. Local names still resolve locally.</li>
+      <li><strong>Adds the route.</strong> It adds a route to the resolver's address through the chosen tunnel, and moves it when the choice changes.</li>
+      <li><strong>Tests the resolver.</strong> It sends a real query through the tunnel before it uses it, and leaves a tunnel whose resolver stops answering.</li>
+      <li><strong>Falls back.</strong> When no tunnel is usable, Unbound returns to its own forwarders, or to recursion, so your network keeps resolving.</li>
+      <li><strong>Fails closed, if you want it.</strong> Chosen networks, or every client, can be refused internet names while no tunnel is up, instead of using the fallback.</li>
+      <li><strong>Checks your setup and reports.</strong> It does not use a tunnel when a setting would break it, and says why. It has a status page, a log and an optional notification on each switch.</li>
+    </ul>
+    <p><strong>Why it needs firewall rules.</strong> They are the safety net. When a tunnel restarts, the system deletes the route to the resolver. Until the plugin has put it back, Unbound's queries to the resolver would leave by the WAN unencrypted. The block rules stop them during that gap.</p>
+
     <h2 id="how">How it works</h2>
     <ul>
       <li><strong>At run time, through Unbound's control channel.</strong> Switching is a forward change in the running Unbound, never a restart. The probe that checks a resolver answers always asks for the root. A recovered member is used again only after the failback delay.</li>
@@ -81,6 +94,25 @@
     </figure>
 <pre><code>configctl unboundupstream state      # the status as JSON
 configctl unboundupstream stop       # undo tunnel mode now (the minute job re-enters it while enabled)</code></pre>
+
+    <h2 id="working">Is it working?</h2>
+    <p>Run a DNS leak test such as <a href="https://ipleak.net">ipleak.net</a> on a device that uses the firewall for DNS, with dry run off. What it lists as DNS servers tells you where Unbound's lookups leave:</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>The test shows</th><th>What it means</th></tr></thead>
+      <tbody>
+        <tr><td>Your VPN provider, or the hosting company its servers are in, such as Datacamp</td><td>Working: DNS goes through the tunnel. The name is often not the VPN's own.</td></tr>
+        <tr><td>The servers you set under Query Forwarding or DNS over TLS, such as Quad9 or Cloudflare</td><td>The fallback is in use: the plugin is off, dry run is on, no tunnel is usable, or the plugin refuses the tunnel. The page's <strong>Mode</strong>, its notes and <strong>Next action</strong> say which.</td></tr>
+        <tr><td>Your own internet provider, or your WAN address</td><td>The fallback is in use and Unbound has no forwarders, so it resolves by itself through the WAN, or its forwarders are your provider's own. Or the device does not use the firewall for DNS.</td></tr>
+        <tr><td>Nothing: the test does not load, and other names do not resolve either</td><td>No tunnel is usable and this device <a href="#fail-closed">fails closed</a>: it is refused instead of answered from outside the tunnels. The page's <strong>Fail closed</strong> row reads armed.</td></tr>
+        <tr><td>Cloudflare or another public resolver, while the page says the tunnel is in use</td><td>Usually the device, not the firewall: the browser's own DNS over HTTPS, or iCloud Private Relay.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>To leave the device out of it, ask from the firewall's own shell. The answer holds the address the lookup reached the internet from. While a tunnel is in use that is the VPN's, never your WAN's nor a forwarder's:</p>
+    <pre><code>drill o-o.myaddr.l.google.com TXT @127.0.0.1</code></pre>
+    <p>Unbound may still answer from its cache just after a switch, so ask again a minute later. The firewall's own lookups always fall back: while no tunnel is usable, this check shows the fallback even when your clients are refused.</p>
+    <p>A leak test shows where DNS goes now, not what happens when a tunnel restarts. That is what the firewall rules are for: the page's <strong>Rules loaded</strong> row shows whether they are in place.</p>
 
     <h2 id="limits">Limits</h2>
     <ul>
