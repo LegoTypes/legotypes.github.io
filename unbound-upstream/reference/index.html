@@ -111,7 +111,7 @@
     <h3 id="review-rules">Reviewing the firewall rules</h3>
     <p>With Create on and Enabled off, the rules are in the place where they would block, and block nothing. How to get there is <a href="../#look-first">step 2 in the guide</a>. The plugin's rules are the ones that start with <em>Unbound upstream:</em>.</p>
     <figure class="shot" id="rules-list">
-      <a href="../images/rules-list.png"><img src="../images/rules-list.png" loading="lazy" alt="Firewall: Rules with the group Automatically generated rules open: near its end two pass rules of the plugin, one for each tunnel, and its log-only rule to 10.2.0.1, followed by the user's own floating rules"></a>
+      <a href="../images/rules-list.png"><img src="../images/rules-list.png" width="3042" height="1248" loading="lazy" alt="Firewall: Rules with the group Automatically generated rules open: near its end two pass rules of the plugin, one for each tunnel, and its log-only rule to 10.2.0.1, followed by the user's own floating rules"></a>
       <figcaption>The plugin's rules in log only, after OPNsense's own and before all of the user's. The names are made up. Select the image for full size.</figcaption>
     </figure>
     <p>OPNsense shows a rule that only logs with the green arrow of a pass rule. It does not pass anything: the packet goes on to the rules after it, and those decide. The description says <em>log only, blocks nothing</em>.</p>
@@ -294,7 +294,7 @@ pass out quick inet proto udp from any to 10.2.0.1 port = domain keep state (if-
     <h2 id="status">Status</h2>
     <p>The page reads the status every 10 seconds.</p>
     <figure class="shot">
-      <a href="../images/status.png"><img src="../images/status.png" width="3220" height="1182" loading="lazy" alt="The status in tunnel mode: the tier 1 tunnel in use, Unbound running, its live and configured root forwarders, the route to the resolver, fail closed lifted, the last checks and the last switch, and the table of members with their readings"></a>
+      <a href="../images/status.png"><img src="../images/status.png" width="3042" height="1000" loading="lazy" alt="The status in tunnel mode: the tier 1 tunnel in use, Unbound running, its live and configured root forwarders, the route to the resolver, fail closed lifted, the last checks and the last switch, and the table of members with their readings"></a>
       <figcaption>The status in tunnel mode, through the tier 1 tunnel. The names are made up. Select the image for full size.</figcaption>
     </figure>
     <div class="table-wrap">
