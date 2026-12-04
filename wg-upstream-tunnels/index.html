@@ -194,6 +194,10 @@
       </tbody>
     </table>
     </div>
+    <figure class="shot">
+      <a href="images/firewall-rules.png"><img src="images/firewall-rules.png" width="2034" height="1476" loading="lazy" alt="The Firewall rules dialog of a tunnel: a row each for WAN pins and Only NATed traffic into tunnels, with the Create and Enabled boxes on, the state Blocking, the rule's ID and a log link, the notes below them, and the buttons Close and Save"></a>
+      <figcaption>Firewall rules on a tunnel's row, with both rules blocking. With Create on, the plugin writes the rule. With Enabled on, the rule blocks. With Enabled off, it is log only: it blocks nothing and logs each new connection it would have blocked, and the state reads <em>Log only</em> once that is saved and loaded. The rule's ID opens it on Firewall: Rules, and <em>log</em> beside it opens the live log for that rule. From a live firewall, with the rule IDs replaced by illustrative ones. Select the image for full size.</figcaption>
+    </figure>
     <p>Two tunnels you built by hand can have the same server address. If the WAN pin of one blocks, it blocks the other's connection to that server too, also when the other is log only, has Create off or is disabled. The other then reads <em>Blocking: another tunnel with the same endpoint is enforced</em>.</p>
     <p>Settings has a box for each of the two options as well, <strong>Enabled: WAN pins</strong> and <strong>Enabled: only NATed traffic</strong>. Off, it makes that kind of rule log only for every tunnel, whatever the tunnel's own Enabled says.</p>
     <p>To review a tunnel's rules:</p>
