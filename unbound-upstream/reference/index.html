@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unbound Upstream via Gateway: reference</title>
+<meta name="description" content="Every setting, firewall rule, status field and command of the Unbound Upstream via Gateway plugin for OPNsense.">
+<link rel="stylesheet" href="../../assets/site.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="inner">
+    <a class="brand" href="../../">LegoTypes CommonSense</a>
+    <nav>
+      <a href="../">Unbound Upstream via Gateway</a>
+      <a href="../../install/">Install</a>
+    </nav>
+  </div>
+</header>
+
+<div class="page with-toc">
+  <aside class="toc" aria-label="Contents">
+    <h4>Contents</h4>
+    <ol>
+      <li><a href="#settings">Settings</a>
+        <ol>
+          <li><a href="#apply-refuses">What Apply refuses</a></li>
+        </ol>
+      </li>
+      <li><a href="#rules">The firewall rules in detail</a>
+        <ol>
+          <li><a href="#review-rules">Reviewing the firewall rules</a></li>
+          <li><a href="#log-entries">What an entry in the log means</a></li>
+          <li><a href="#rules-page">What the page says</a></li>
+          <li><a href="#write-your-own">Writing the rules yourself</a></li>
+        </ol>
+      </li>
+      <li><a href="#refused">When the tunnel is refused</a></li>
+      <li><a href="#fail-closed">Failing closed in detail</a>
+        <ol>
+          <li><a href="#fail-closed-ipv6">IPv6 clients</a></li>
+          <li><a href="#other-resolvers">Clients with another resolver</a></li>
+        </ol>
+      </li>
+      <li><a href="#status">Status</a>
+        <ol>
+          <li><a href="#api">Reading it from another system</a></li>
+          <li><a href="#notify">Notifications</a></li>
+        </ol>
+      </li>
+      <li><a href="#how">How it works in detail</a></li>
+      <li><a href="#cli">Command line</a></li>
+    </ol>
+  </aside>
+
+  <main class="content">
+    <p class="back"><a href="../">← Back to the guide</a></p>
+    <div class="eyebrow"><a href="../">Unbound Upstream via Gateway</a> · os-unbound-upstream 1.9</div>
+    <h1>Reference</h1>
+    <p class="lede">For looking things up. To set the plugin up, start with <a href="../">the guide</a>.</p>
+
+    <h2 id="settings">Settings</h2>
+    <p>On <strong>Services &gt; Unbound DNS &gt; Upstream via Gateway</strong>. <strong>Apply</strong> saves them. The plugin's log is beside it, under <strong>Upstream via Gateway Log</strong>.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Setting</th><th>What it does</th><th>Default</th></tr></thead>
+      <tbody>
+        <tr><td>Enable</td><td>Sends Unbound's internet lookups through the group's best tunnel, and falls back when none is usable. Off: Unbound is back on its own forwarders, and the plugin's routes and rules are removed.</td><td>Off</td></tr>
+        <tr><td>Dry run</td><td>Decides and logs only. Unbound's forwarders and the routes are left alone, the resolver is not asked, and nobody is refused by failing closed. The firewall rules are written in dry run too, as their own two boxes say.</td><td>On</td></tr>
+        <tr><td>Gateway group</td><td>The group whose gateways are the tunnels to the resolver, all IPv4 or all IPv6. Every gateway in it must be monitored.</td><td></td></tr>
+        <tr><td>Default resolver</td><td>The resolver's address inside the tunnels, for every tunnel without a row of its own. For example <code>10.2.0.1</code>.</td><td></td></tr>
+        <tr><td>Failback delay (seconds)</td><td>How long a better tunnel must stay usable before Unbound goes back to it, from 60 to 3600. At least the longest time period of the gateways' monitors.</td><td>120</td></tr>
+        <tr><td>Fall back to Unbound's own forwarders</td><td>Off: every client gets <code>REFUSED</code> for internet names while no tunnel is usable. The firewall's own lookups always fall back.</td><td>On</td></tr>
+        <tr><td>Fail closed on</td><td>Interfaces whose clients get <code>REFUSED</code> for internet names while no tunnel is usable.</td><td>None</td></tr>
+        <tr><td>Fail closed for networks</td><td>The same for networks that reach the firewall by a route.</td><td>None</td></tr>
+        <tr><td>Notify on switch, Notify URL</td><td>Sends each switch to a URL: see <a href="#notify">Notifications</a>.</td><td>Off</td></tr>
+        <tr><td>Create firewall rules</td><td>The plugin writes its own rules while it is enabled. Off: it writes none, and they are left to you.</td><td>On</td></tr>
+        <tr><td>Enabled: firewall rules</td><td>On: the rules block. Off: they only log what they would block.</td><td>Off on a new installation</td></tr>
+        <tr><td>Per-member resolvers</td><td>Rows below the settings: a gateway of the group, and the resolver inside its tunnel. A row is applied as soon as you save or delete it.</td><td>None</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3 id="apply-refuses">What Apply refuses</h3>
+    <p>While Enable is on:</p>
+    <ul>
+      <li><strong>The group:</strong> none chosen, an empty one, one with IPv4 and IPv6 gateways, or one with a gateway that is not monitored.</li>
+      <li><strong>The resolver:</strong> none for one of the tunnels, or an address of the other IP version than the group's.</li>
+      <li><strong>The resolver's address is in use:</strong> it is the monitor address of a gateway, or inside an enabled static route.</li>
+      <li><strong>A forwarder of your own to the resolver</strong> for all names, under Query Forwarding or DNS over TLS.</li>
+      <li><strong>Outgoing Network Interfaces</strong> is set in Unbound's general settings. Unbound's queries would not leave from the tunnel's own address.</li>
+      <li><strong>The failback delay</strong> is shorter than the longest time period of the gateways' monitors.</li>
+    </ul>
+    <p>For failing closed, while the fallback is on: an interface that is one of the tunnels, the loopback or has no address; <code>0.0.0.0/0</code> and <code>::/0</code>; a network with host bits, listed twice, or overlapping a tunnel's network or the loopback.</p>
+
+    <h2 id="rules">The firewall rules in detail</h2>
+    <p>Every rule of the plugin has a resolver's address as its destination. No other traffic is touched.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Rule</th><th>What it does</th><th>Written when</th></tr></thead>
+      <tbody>
+        <tr><td>DNS through this tunnel</td><td>Passes DNS from the tunnel's own address to the resolver, out of that tunnel. One for each tunnel.</td><td>The rules block or only log</td></tr>
+        <tr><td>Nothing else may reach the resolver</td><td>One for each resolver, going out on any interface, from any source, for any protocol. It blocks and logs, or only logs.</td><td>The rules block or only log</td></tr>
+        <tr><td>Nothing else may reach the resolver (counted)</td><td>The same block once more for all resolvers, to count the packets for the page.</td><td>The rules block</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>The pass rules are real in both cases. They come before your own rules, so a block rule of yours does not stop the tunnel's DNS.</p>
+    <p>When the resolver's address changes, the old address can keep its rules for a while. The page marks them <em>the address last used</em>. They go once no query to it is left.</p>
+
+    <h3 id="review-rules">Reviewing the firewall rules</h3>
+    <p>With Create on and Enabled off, the rules are in the place where they would block, and block nothing. To see them there:</p>
+    <ol class="steps">
+      <li>In the <strong>Firewall rules</strong> table on the plugin's page, select <em>See them in the full list of rules</em>. <strong>Firewall &gt; Rules</strong> opens with the rules of every interface.</li>
+      <li>Open the first group, <em>Automatically generated rules</em>. It is closed at first.</li>
+      <li>The plugin's rules are the ones that start with <em>Unbound upstream:</em>. They come after OPNsense's own rules and before all of yours.</li>
+    </ol>
+    <figure class="shot" id="rules-list">
+      <a href="../images/rules-list.png"><img src="../images/rules-list.png" loading="lazy" alt="Firewall: Rules with the group Automatically generated rules open: at its end two pass rules of the plugin, one for each tunnel, and its log-only rule to 10.2.0.1, followed by the user's own floating rules"></a>
+      <figcaption>The plugin's rules in log only, at the end of the automatic ones and directly before the user's own. The names are made up. Select the image for full size.</figcaption>
+    </figure>
+    <p>OPNsense shows a rule that only logs with the green arrow of a pass rule. It does not pass anything: the packet goes on to the rules after it, and those decide. The description says <em>log only, blocks nothing</em>.</p>
+
+    <h3 id="log-entries">What an entry in the log means</h3>
+    <p>The rule that only logs writes an entry for what would be blocked: anything that goes to the resolver and is not DNS through its tunnel. There are two places to look:</p>
+    <ul>
+      <li><strong>The last day or longer:</strong> Firewall &gt; Log Files &gt; Plain View. Search for the first eight characters of the rule's ID. Leave out the dots after them.</li>
+      <li><strong>Right now:</strong> the <em>log</em> link beside the ID. It opens the live view, which looks through the newest entries only. The action of these entries is <code>match</code>.</li>
+    </ul>
+    <p>To see one, ping the resolver from <strong>Interfaces &gt; Diagnostics &gt; Ping</strong>. The whole ping is one entry, because only new connections are logged.</p>
+    <p>Look at the interface and the protocol of an entry:</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Entry</th><th>What it is</th><th>What to do</th></tr></thead>
+      <tbody>
+        <tr><td>DNS (port 53) out of a WAN</td><td>A query to the resolver that leaves outside the tunnel. This is the leak that the rules are for.</td><td>Let the rules block.</td></tr>
+        <tr><td>A ping, or another port than 53</td><td>Something checks or uses the resolver's address for more than DNS.</td><td>It stops when the rules block. Point it to another address if you need it.</td></tr>
+        <tr><td>Anything that goes out to a local network</td><td>A device of yours has the resolver's address.</td><td>Sort out the address first. When the rules block, the firewall cannot reach that device.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>If a gateway uses the resolver as its monitor address, the page says so. Its pings are blocked too once the rules block, so change the monitor address first.</p>
+    <p>Connections that are open when the rules start to block are not cut. The rules act on new ones.</p>
+
+    <h3 id="rules-page">What the page says</h3>
+    <p>The line above the table tells what the firewall holds now, not only what is saved:</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>The line</th><th>What it means</th></tr></thead>
+      <tbody>
+        <tr><td>Blocking</td><td>Every rule is loaded, and they block.</td></tr>
+        <tr><td>Log only. They block nothing.</td><td>Every rule is loaded, and they only log.</td></tr>
+        <tr><td>None: left to you</td><td>Create is off. The plugin does not look at your own rules.</td></tr>
+        <tr><td>None: the plugin is off</td><td>Enable is off.</td></tr>
+        <tr><td>None: no gateway group, or it was not found</td><td>The plugin does not know the tunnels, so it writes no rule.</td></tr>
+        <tr><td>Being verified</td><td>The firewall's rules have just changed. The next check is at most a minute away.</td></tr>
+        <tr><td>Not loaded yet</td><td>The rules are saved, and the firewall does not hold them yet. If it stays, look for an error in the firewall's rules.</td></tr>
+        <tr><td>… until the next filter reload</td><td>The firewall still holds the rules of the setting before.</td></tr>
+        <tr><td>Packet filtering is off</td><td>The whole firewall is switched off, so no rule blocks anything.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>An ID opens the rule on Firewall &gt; Rules, alone and without its neighbours. While the rules block, the page also shows how many packets they have blocked.</p>
+
+    <h3 id="write-your-own">Writing the rules yourself</h3>
+    <p>If you prefer your own rules, one floating rule for each resolver is enough. It blocks everything that goes out to the resolver, except through the tunnels you name. You need no pass rule.</p>
+    <p><strong>Write the rule first</strong>, and turn off Create firewall rules after it. Then there is no moment without one.</p>
+    <ol class="steps">
+      <li><strong>Several tunnels with the same resolver:</strong> under <strong>Firewall &gt; Groups</strong>, add a group with the interfaces of these tunnels as its members, for example <code>dns_tunnels</code>, and apply. A rule with an inverted interface takes a single interface or group. With one tunnel you need no group.</li>
+      <li>Under <strong>Firewall &gt; Rules</strong>, add a rule. Turn on <strong>advanced mode</strong> at the top of the form, and fill it in as in the table. Leave every other field as it is.</li>
+      <li>Save and apply. The rule must come before any floating rule of yours that passes outgoing traffic, because the first rule that matches decides.</li>
+      <li>On the plugin's page, turn off <strong>Create firewall rules</strong> and select Apply. If the plugin's rules were blocking and dry run is off, the page asks first.</li>
+    </ol>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Field</th><th>Value</th></tr></thead>
+      <tbody>
+        <tr><td>Enabled</td><td>On</td></tr>
+        <tr><td>Description</td><td>For example <code>VPN resolver only through its tunnels</code></td></tr>
+        <tr><td>Invert interface</td><td><strong>On.</strong> Only shown in advanced mode.</td></tr>
+        <tr><td>Interface</td><td>The tunnel's interface, or the group of step 1</td></tr>
+        <tr><td>Quick</td><td>On</td></tr>
+        <tr><td>Action</td><td>Block</td></tr>
+        <tr><td>Direction</td><td><strong>Out</strong></td></tr>
+        <tr><td>Version</td><td>The resolver's: IPv4 for <code>10.2.0.1</code></td></tr>
+        <tr><td>Protocol</td><td>any</td></tr>
+        <tr><td>Source</td><td>any</td></tr>
+        <tr><td>Destination</td><td>The resolver, for example <code>10.2.0.1</code></td></tr>
+        <tr><td>Log</td><td>On</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>In the firewall's own words, the rule is:</p>
+<pre><code>block drop out log quick on ! dns_tunnels inet from any to 10.2.0.1</code></pre>
+    <p>From then on the rule is yours to keep up to date:</p>
+    <ul>
+      <li><strong>A new tunnel:</strong> add its interface to the group. Until you do, the rule blocks DNS through that tunnel. It opens nothing.</li>
+      <li><strong>A new resolver address:</strong> change the destination, or add a rule for it.</li>
+      <li><strong>Tunnels with different resolvers:</strong> one rule for each resolver, with the tunnels that use it.</li>
+    </ul>
+    <p>The one difference to the plugin's rules: through the tunnels, yours lets everything reach the resolver, such as a ping. The plugin's let only DNS through.</p>
+
+    <h2 id="refused">When the tunnel is refused</h2>
+    <p>The plugin checks your setup every minute. If something would break the tunnel's DNS, it does not use the tunnel, and the page shows a line <em>Tunnel mode refused:</em> with the reason. Unbound is then on the fallback.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>The reason names</th><th>What to do</th></tr></thead>
+      <tbody>
+        <tr><td>A monitor, a static route or a forwarder to the resolver</td><td>Remove it or change its address. <a href="#apply-refuses">Apply refuses these too</a>, and this finds what was changed on other pages later.</td></tr>
+        <tr><td><em>resolver route not ours</em></td><td>There is already a route to the resolver that the plugin did not make. Find what adds it, and remove it there.</td></tr>
+        <tr><td>A gateway that is not monitored, or a group that is empty or not found</td><td>Correct it under System &gt; Gateways.</td></tr>
+        <tr><td><em>firewall rules:</em></td><td>Only while the rules are set to block: the firewall does not hold them as the plugin writes them. Apply once more, and look for an error in the firewall's rules.</td></tr>
+        <tr><td><em>root zone cannot be restored</em>, or has no address</td><td>Unbound's own forwarding has a shape that the plugin could not put back. Set your forwarders on OPNsense's pages. A file of your own must not add a second entry for all names or extra options to it.</td></tr>
+        <tr><td><em>do-ip4</em>, <em>do-ip6</em> or Outgoing Network Interfaces</td><td>Unbound's settings would not send the queries through the tunnel. Change them back.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>A problem with one tunnel only leaves out that tunnel. The page then reads <em>excluded</em> with its name and the reason, and the other tunnels are used.</p>
+
+    <h2 id="fail-closed">Failing closed in detail</h2>
+    <p>What it does and which clients it covers is in <a href="../#fail-closed">the guide</a>.</p>
+    <ul>
+      <li><strong>How clients are refused.</strong> The plugin adds a view to Unbound, in a file of its own in <code>unbound.opnsense.d</code>. Unbound loads it at every start with the refusal on. The plugin lifts it once a tunnel is in use, and puts it back before it falls back.</li>
+      <li><strong>Local names that keep resolving:</strong> host overrides and their reverse records, the system domain, DHCP leases, domain overrides and the private reverse zones. They are read once a minute. <code>configctl unboundupstream evaluate</code> reads them at once.</li>
+      <li><strong>When Unbound restarts.</strong> Once when the covered networks change. That is at Apply, or later when an interface of the list gets another network.</li>
+      <li><strong>Other views.</strong> A client can be in one view only. If another file in that directory has a view line of its own, Apply refuses to fail closed and names the file.</li>
+    </ul>
+    <p>The <strong>Fail closed</strong> row on the page shows the networks and one of these:</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>State</th><th>What it means</th></tr></thead>
+      <tbody>
+        <tr><td>off</td><td>Nobody fails closed.</td></tr>
+        <tr><td>armed</td><td>No tunnel is in use, and these clients are refused.</td></tr>
+        <tr><td>lifted</td><td>A tunnel is in use, and these clients are answered.</td></tr>
+        <tr><td>not loaded</td><td>Unbound is not running, or has not loaded the view yet.</td></tr>
+        <tr><td>not armed, stuck, fault</td><td>Something went wrong. The text after it says what, and what to do.</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3 id="fail-closed-ipv6">IPv6 clients</h3>
+    <p>For an interface, its global and its unique local (ULA) networks are covered. OPNsense advertises such an address as the DNS server by default, so clients use it.</p>
+    <p>A client that asks the firewall at its link-local address is not covered. If yours do, block DNS to <code>fe80::/10</code> on that interface, or turn the fallback off, which covers every client.</p>
+
+    <h3 id="other-resolvers">Clients with another resolver</h3>
+    <p><strong>Tailscale</strong>, in the DNS settings of the tailnet:</p>
+    <ul>
+      <li>Make the firewall the only global nameserver, and turn on "Override DNS servers".</li>
+      <li>If the firewall is the exit node, also turn on "Use with exit node".</li>
+    </ul>
+    <p><strong>DNS over HTTPS and iCloud Private Relay.</strong> To have these clients use the firewall instead, add an entry under <strong>Services &gt; Unbound DNS &gt; Blocklists</strong>:</p>
+    <ul>
+      <li>Choose the list <strong>DoH/VPN/TOR/Proxy Bypass</strong>, and turn on <strong>Return NXDOMAIN</strong> (in advanced mode). The list also blocks VPN, Tor and proxy services, and Private Relay.</li>
+      <li>To keep Private Relay, add <code>mask.icloud.com</code> and <code>mask-h2.icloud.com</code> under <strong>Allowlist Domains</strong>.</li>
+      <li>Add <code>use-application-dns.net</code> under <strong>Blocklist Domains</strong>. It turns off Firefox's default DNS over HTTPS.</li>
+      <li><strong>Source Net(s)</strong> applies the entry to some networks only.</li>
+    </ul>
+    <p>A blocklist sees only the names that the firewall is asked for. For devices with a resolver's address built in, add firewall rules that block the known addresses of these resolvers, and port 853 for DNS over TLS.</p>
+
+    <h2 id="status">Status</h2>
+    <p>The page reads the status every 10 seconds.</p>
+    <figure class="shot">
+      <a href="../images/status.png"><img src="../images/status.png" width="3220" height="1182" loading="lazy" alt="The status in tunnel mode: the tier 1 tunnel in use, Unbound running, its live and configured root forwarders, the route to the resolver, fail closed lifted, the last checks and the last switch, and the table of members with their readings"></a>
+      <figcaption>The status in tunnel mode, through the tier 1 tunnel. The names are made up. Select the image for full size.</figcaption>
+    </figure>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Row</th><th>What it shows</th></tr></thead>
+      <tbody>
+        <tr><td>Mode</td><td><em>tunnel</em> or <em>fallback</em>, with <em>(dry run)</em> while dry run is on.</td></tr>
+        <tr><td>Member (tier)</td><td>The tunnel in use.</td></tr>
+        <tr><td>Live root forwarders</td><td>Where Unbound sends internet lookups now.</td></tr>
+        <tr><td>Configured root forwarders</td><td>Your own forwarders, which are the fallback.</td></tr>
+        <tr><td>Resolver route</td><td>The route to the resolver in use.</td></tr>
+        <tr><td>Fail closed</td><td>Who is refused now: see <a href="#fail-closed">above</a>.</td></tr>
+        <tr><td>Last direct check, Last check through Unbound</td><td>The last test query to the resolver, and the last one through Unbound.</td></tr>
+        <tr><td>Last switch</td><td>When, from where, to where and why.</td></tr>
+        <tr><td>Next action</td><td>What the next check would do, and why.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>The table of members has a row for each tunnel: its tier, its resolver, what its monitor reads, whether it is usable, for how long it has been healthy, and when it was last down.</p>
+
+    <h3 id="api">Reading it from another system</h3>
+    <p>A system such as Home Assistant can read the status as JSON from <code>/api/unboundupstream/service/state</code>. Give its API user only the privilege <strong>Status: Unbound DNS: Upstream via Gateway (API)</strong>. It reads the status and nothing else.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Key</th><th>What it says</th></tr></thead>
+      <tbody>
+        <tr><td><code>mode</code>, <code>member</code></td><td><code>tunnel</code> or <code>fallback</code>, and the tunnel in use.</td></tr>
+        <tr><td><code>rules_loaded</code></td><td>Whether the firewall holds what the settings ask for. It is also true when the rules only log, or when none are asked for.</td></tr>
+        <tr><td><code>rules.mode</code></td><td>What the settings ask for: <code>block</code>, <code>log</code> or <code>off</code>. Read it beside <code>rules_loaded</code>.</td></tr>
+        <tr><td><code>rules.summary</code></td><td><code>blocking</code> only while every block is loaded and packet filtering is on.</td></tr>
+        <tr><td><code>rules.state</code></td><td>While it is <code>verifying</code>, <code>rules_loaded</code> is false for a moment. That is no fault.</td></tr>
+        <tr><td><code>blocked</code></td><td>How many packets the rules have blocked. <code>null</code> when they do not block.</td></tr>
+        <tr><td><code>contract.failures</code></td><td>The reasons why the tunnel is refused.</td></tr>
+        <tr><td><code>fail_closed.refuse</code>, <code>fail_closed.problem</code></td><td>Whether clients are refused now, and what is wrong, if anything.</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3 id="notify">Notifications</h3>
+    <p>With <strong>Notify on switch</strong> on, the plugin sends a POST with JSON to the URL at each switch, and when a problem with failing closed appears, changes or clears. It tries once. If that fails, the log says so. A redirect is not followed.</p>
+
+    <h2 id="how">How it works in detail</h2>
+    <ul>
+      <li><strong>When it checks.</strong> Once a minute, and at once when a gateway changes, when Unbound starts, and at Apply.</li>
+      <li><strong>Which tunnel.</strong> The best usable one by tier. A tunnel that goes down is left at once. A better one is used again only after the failback delay. The same delay applies when coming back from the fallback.</li>
+      <li><strong>The test query.</strong> It asks the resolver for the root zone and wants an answer that DNSSEC validates. It is sent through the tunnel before a switch, and again at each check. Two failed checks in a row, and the plugin leaves the tunnel.</li>
+      <li><strong>The switch.</strong> It changes the forwarder in the running Unbound through its control channel. Your configuration is not written. Only Apply and the resolver rows write it.</li>
+      <li><strong>The fallback.</strong> Unbound gets back exactly the forwarders it is configured with, DNS over TLS included.</li>
+      <li><strong>Leaving a resolver.</strong> The route to it becomes a route that rejects, so a query that is still on its way does not leave by the WAN.</li>
+    </ul>
+
+    <h2 id="cli">Command line</h2>
+<pre><code>configctl unboundupstream state      # the status as JSON
+configctl unboundupstream evaluate   # check now, instead of within the minute
+configctl unboundupstream stop       # back to Unbound's own forwarders, for now</code></pre>
+    <p id="stop"><strong>A stop does not last</strong> while the plugin is enabled: the next check, at most a minute later, uses the tunnel again. To keep it off, turn off <strong>Enable</strong> and select Apply.</p>
+
+    <p class="back"><a href="../">← Back to the guide</a></p>
+  </main>
+</div>
+
+<footer class="site-footer">
+  <div class="inner">LegoTypes · <a href="https://github.com/LegoTypes">github.com/LegoTypes</a></div>
+</footer>
+</body>
+</html>

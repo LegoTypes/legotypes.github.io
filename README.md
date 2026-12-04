@@ -15,14 +15,15 @@ no Jekyll (`.nojekyll`), no external scripts or fonts.
 | `/wg-upstream-tunnels/reference/` | The same plugin in detail: settings, findings, rules, outbound NAT, health mirror, command line |
 | `/wg-upstream-tunnels/after-setup/` | What is left to core's pages after Create: gateway groups, policy rules, failing closed, kill states, DNS choices |
 | `/wan-failover/` | `os-wan-failover`: holding a lossy WAN out, moving connections, restarting Tailscale |
-| `/unbound-upstream/` | `os-unbound-upstream`: Unbound's root zone through a gateway group, the fallback, failing closed |
+| `/unbound-upstream/` | `os-unbound-upstream`, the guide: why, how it works, setting it up, looking at the firewall rules before they block, failing closed, checking that it works |
+| `/unbound-upstream/reference/` | The same plugin in detail: settings, the firewall rules and how to write them by hand, refusals, status, command line |
 | `/mac-alias-cache/` | `os-mac-alias-cache`: MAC alias inspection and rebuild |
 | `/assets/site.css` | The stylesheet: light and dark via `prefers-color-scheme`; a page with a contents sidebar uses `<div class="page with-toc">` |
 
 Each plugin's `PLUGIN_WWW` points at its page, so the paths above are part of the
-packages; renaming one needs a plugin release. `os-wan-failover` (1.4_3) and
-`os-unbound-upstream` (1.5) still point at the site root; their next releases
-point at their pages.
+packages; renaming one needs a plugin release. `os-wan-failover` still points at the
+site root; its next release points at its page. The page of `os-unbound-upstream`
+also links to `/unbound-upstream/#working`.
 
 The package repository itself is not here: it is published by
 [`LegoTypes/opnsense-repo`](https://github.com/LegoTypes/opnsense-repo) under

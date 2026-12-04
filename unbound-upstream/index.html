@@ -18,9 +18,30 @@
   </div>
 </header>
 
-<div class="page">
+<div class="page with-toc">
+  <aside class="toc" aria-label="Contents">
+    <h4>Contents</h4>
+    <ol>
+      <li><a href="#why">Why this plugin</a></li>
+      <li><a href="#how">How it works</a></li>
+      <li><a href="#configuration">Configuration</a></li>
+      <li><a href="#look-first">Look before it acts</a></li>
+      <li><a href="#rules">The firewall rules</a></li>
+      <li><a href="#fail-closed">Failing closed</a>
+        <ol>
+          <li><a href="#covers">Which clients are covered</a></li>
+          <li><a href="#other-resolvers">Clients with another resolver</a></li>
+        </ol>
+      </li>
+      <li><a href="#working">Is it working?</a></li>
+      <li><a href="#uninstall">Upgrade and uninstall</a></li>
+      <li><a href="#source">Source and install</a></li>
+      <li><a href="reference/">Reference</a></li>
+    </ol>
+  </aside>
+
   <main class="content">
-    <div class="eyebrow">OPNsense plugin · os-unbound-upstream 1.8</div>
+    <div class="eyebrow">OPNsense plugin · os-unbound-upstream 1.9</div>
     <h1>Unbound Upstream via Gateway</h1>
     <p class="lede">Sends Unbound's internet lookups to a resolver inside your VPN tunnels, through the best member of a gateway group, and switches with the group. When no tunnel is up, Unbound falls back to its own forwarders, or chosen clients fail closed.</p>
 
@@ -28,42 +49,83 @@
     <p><strong>A guardrail for your DNS.</strong> Lookups follow your VPN tunnels, and the clients you choose never fall back outside them.</p>
     <p><strong>OPNsense has no setting to send Unbound through a VPN tunnel.</strong> By hand you need a forwarder, a route and a firewall rule, on three different pages. All of it is tied to one tunnel, so when that tunnel goes down, your DNS goes with it.</p>
     <p>With the plugin you choose your gateway group and enter the VPN's resolver. It sets up the rest, and moves DNS to the next tunnel when one fails.</p>
-    <p>The plugin makes the tunnels' gateway group decide. While the group has a usable member, Unbound's root zone forwards to that member's resolver, reached by a host route through that member's tunnel and kept off the WANs by a firewall rule. When the best member changes, so does the route. When none is usable, the root zone returns to Unbound's own forwarders (Query Forwarding or DNS over TLS), or to recursion, without flushing the cache. Either way, those lookups leave by the WAN. For clients whose lookups must only ever go through a tunnel, the plugin can withhold the fallback: while no tunnel is usable, the interfaces and networks you choose get <code>REFUSED</code> for internet names rather than an answer from outside the tunnels, and resolve again once a tunnel is back (see <a href="#fail-closed">Failing closed</a>).</p>
-
-    <h2 id="what">What it does</h2>
-    <p>Its main job is to send Unbound's internet lookups through your tunnels, and to keep that working when a tunnel fails:</p>
-    <ul>
-      <li><strong>Picks the tunnel.</strong> Every minute, and whenever a gateway changes, it reads the health of the tunnels in your gateway group and picks the best one.</li>
-      <li><strong>Points Unbound at the VPN's resolver.</strong> It changes the forwarder in the running Unbound, without a restart and without losing the cache. Local names still resolve locally.</li>
-      <li><strong>Adds the route.</strong> It adds a route to the resolver's address through the chosen tunnel, and moves it when the choice changes.</li>
-      <li><strong>Tests the resolver.</strong> It sends a real query through the tunnel before it uses it, and leaves a tunnel whose resolver stops answering.</li>
-      <li><strong>Falls back.</strong> When no tunnel is usable, Unbound returns to its own forwarders, or to recursion, so your network keeps resolving.</li>
-      <li><strong>Fails closed, if you want it.</strong> Chosen networks, or every client, can be refused internet names while no tunnel is up, instead of using the fallback.</li>
-      <li><strong>Checks your setup and reports.</strong> It does not use a tunnel when a setting would break it, and says why. It has a status page, a log and an optional notification on each switch.</li>
-    </ul>
-    <p><strong>Why it needs firewall rules.</strong> They are the safety net. When a tunnel restarts, the system deletes the route to the resolver. Until the plugin has put it back, Unbound's queries to the resolver would leave by the WAN unencrypted. The block rules stop them during that gap.</p>
-
-    <p>So far the plugin has been tested with WireGuard tunnels only.</p>
+    <p>When no tunnel is usable, Unbound goes back to its own forwarders, and those lookups leave by the WAN. Clients that must never use that fallback can be refused instead: see <a href="#fail-closed">Failing closed</a>.</p>
 
     <h2 id="how">How it works</h2>
-    <ul>
-      <li><strong>At run time, through Unbound's control channel.</strong> Switching is a forward change in the running Unbound, never a restart. The probe that checks a resolver answers always asks for the root. A recovered member is used again only after the failback delay.</li>
-      <li><strong>A route and a rule per resolver.</strong> The resolver's host route goes through the active member; a block keeps its address off every other path, and a counting block shows on the page how many packets it stopped.</li>
-      <li><strong>A resolver per member, or one for all.</strong> Each member can have its own resolver, or use the default one. IPv4 or IPv6; a group holds one family.</li>
-      <li><strong>A contract.</strong> Tunnel mode is refused, with each reason on the page, when the setup cannot work as designed: an unmonitored member, a group of mixed families, Unbound set not to use that family, Outgoing Network Interfaces set, or Unbound's own root zone already forwarding to a member's resolver. The plugin's Save refuses those settings while the plugin is enabled, including a root-zone forward to a member's resolver through either Query Forwarding or DNS over TLS, and, for a fail-closed set, a view line in another file of Unbound's include directory. A change made later on Unbound's own pages is caught when tunnel mode is refused.</li>
-      <li><strong>No surprises.</strong> Dry run (plan and log only) is the default. Nothing writes the configuration at run time; the only writer is Save.</li>
+    <ul id="what">
+      <li><strong>Picks the tunnel.</strong> Every minute, and whenever a gateway changes, it reads the health of the tunnels in your gateway group and picks the best one.</li>
+      <li><strong>Tests the resolver.</strong> It sends a real query through the tunnel before it uses it, and leaves a tunnel whose resolver stops answering.</li>
+      <li><strong>Points Unbound at it.</strong> It adds a route to the resolver through that tunnel, and changes the forwarder in the running Unbound. Unbound is not restarted and keeps its cache. Local names still resolve locally.</li>
+      <li><strong>Guards it.</strong> <a href="#rules">Firewall rules</a> keep the resolver's address off every other path. They can block, only log, or be left to you.</li>
+      <li><strong>Falls back.</strong> When no tunnel is usable, Unbound returns to its own forwarders, or resolves by itself if it has none.</li>
+      <li><strong>Says why.</strong> If a setting would break the tunnel's DNS, the plugin does not use the tunnel, and the page names the reason.</li>
     </ul>
+    <p>It has been tested with WireGuard tunnels only. More in <a href="reference/#how">How it works in detail</a>.</p>
+
+    <h2 id="configuration">Configuration</h2>
+    <p>You need a gateway group with your tunnels in it, all IPv4 or all IPv6, and every gateway in it monitored. The plugin <a href="../wg-upstream-tunnels/">WireGuard Upstream Tunnels</a> can build the tunnels.</p>
+    <p>You also need the address of the VPN's resolver. It has to validate DNSSEC, and no gateway may use it as its monitor address.</p>
+    <p><strong>If you already send Unbound through a tunnel by hand</strong>, first delete that forwarder and the static route to the resolver. Apply refuses to turn the plugin on while they are there. Keep your normal forwarders: they are the fallback.</p>
+    <p>Then, on <strong>Services &gt; Unbound DNS &gt; Upstream via Gateway</strong>:</p>
+    <ol class="steps">
+      <li>Turn on <strong>Enable</strong>. Leave <strong>Dry run</strong> on for now.</li>
+      <li>Choose your <strong>Gateway group</strong>.</li>
+      <li>Enter the VPN's resolver as <strong>Default resolver</strong>, for example <code>10.2.0.1</code>. If your tunnels have different resolvers, first add a row for each under <strong>Per-member resolvers</strong>.</li>
+      <li>Leave the two boxes under <strong>Firewall rules</strong> as they are. On a new installation the rules only log.</li>
+      <li>Select <strong>Apply</strong>.</li>
+    </ol>
+    <figure class="shot" id="settings">
+      <a href="images/settings.png"><img src="images/settings.png" width="2940" height="1760" loading="lazy" alt="The Upstream via Gateway settings of a new installation, ready for Apply: Enable and Dry run on, a gateway group, the default resolver 10.2.0.1, the failback delay 120, the fallback on, and under Firewall rules Create firewall rules on and Enabled: firewall rules off"></a>
+      <figcaption>The settings, ready for Apply. Dry run is on and the firewall rules only log, so DNS stays as it is. The group's name is made up. Select the image for full size.</figcaption>
+    </figure>
+    <p>Your DNS has not changed yet. Go on with the next section, which ends with turning Dry run off. Every setting is explained in <a href="reference/#settings">the reference</a>.</p>
+
+    <h2 id="look-first">Look before it acts</h2>
+    <p>You can see everything the plugin would do before it does it. <strong>Dry run</strong> is about Unbound and the route. The two boxes under <strong>Firewall rules</strong> are about the rules. So you can turn on one after the other.</p>
+    <ol class="steps">
+      <li><strong>Start with looking only.</strong> Apply the settings <a href="#configuration">as above</a>: Dry run on, Create firewall rules on, Enabled: firewall rules off.</li>
+      <li><strong>See the rules in their place.</strong> The <strong>Firewall rules</strong> table on the page should read <em>Log only. They block nothing.</em> Select <em>See them in the full list of rules</em>, and open the first group, <em>Automatically generated rules</em>. The plugin's rules are at its end: after OPNsense's own and before all of yours.</li>
+      <li><strong>See what they would block.</strong> Let them log for a day. Then open <strong>Firewall &gt; Log Files &gt; Plain View</strong>, which shows the last day, and search for the first eight characters of the ID of a rule that reads <em>log only</em>. No entry is good. <a href="reference/#log-entries">What an entry means</a>.</li>
+      <li><strong>See what the plugin would do.</strong> On the page, <strong>Next action</strong> names the tunnel it would use, once that tunnel has been healthy for the failback delay. A note <em>Tunnel mode refused</em> says <a href="reference/#refused">what to fix first</a>.</li>
+      <li><strong>Let the rules block.</strong> Turn on <strong>Enabled: firewall rules</strong> and select Apply. The table should read <em>Blocking</em>.</li>
+      <li><strong>Move your DNS.</strong> Turn off <strong>Dry run</strong> and select Apply. The plugin now tests the resolver, and <strong>Mode</strong> changes to <em>tunnel</em>.</li>
+      <li><strong>Check it</strong> with a leak test: see <a href="#working">Is it working?</a></li>
+    </ol>
+    <p><strong>To back out</strong>, change one setting and select Apply:</p>
+    <ul>
+      <li><strong>Everything, at any step:</strong> turn off Enable. Unbound is back on its own forwarders, and the plugin's route and rules are gone.</li>
+      <li><strong>Only your DNS, after step 6:</strong> turn on Dry run. Unbound goes back to its own forwarders, and the rules stay.</li>
+      <li><strong>Only the blocking, after step 5:</strong> turn off Enabled: firewall rules. The rules only log again, and your DNS stays where it is.</li>
+    </ul>
+    <figure class="shot" id="firewall-rules-table">
+      <a href="images/firewall-rules.png"><img src="images/firewall-rules.png" loading="lazy" alt="The Firewall rules table on the plugin's page, reading Log only, they block nothing: a pass rule for DNS through each of two tunnels, and one rule, Nothing else may reach the resolver, on any interface to 10.2.0.1 with the state log only, each with its ID, and the log link beside the last"></a>
+      <figcaption>The rules in log only, with two tunnels that share a resolver. An ID opens the rule on Firewall: Rules, and <em>log</em> opens the live log for it, with the newest entries only. The tunnels' names are made up. Select the image for full size.</figcaption>
+    </figure>
+
+    <h2 id="rules">The firewall rules</h2>
+    <p><strong>Why they are needed.</strong> They are the safety net. When a tunnel restarts, the system deletes the route to the resolver. Until the plugin has put it back, Unbound's queries to the resolver would leave by the WAN unencrypted. The block rules stop them during that gap.</p>
+    <p><strong>What they do.</strong> DNS to the resolver may leave only through its tunnel. Nothing else may reach the resolver's address. They touch no other traffic.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Create firewall rules</th><th>Enabled: firewall rules</th><th>The plugin's rules</th></tr></thead>
+      <tbody>
+        <tr><td>On</td><td>On</td><td>Block, and log what they block.</td></tr>
+        <tr><td>On</td><td>Off</td><td>Only log what they would block.</td></tr>
+        <tr><td>Off</td><td>Either</td><td>None. They are left to you.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>The plugin uses the tunnel in all three cases. It asks first when you are about to use the tunnel without rules of its own that block.</p>
+    <p><strong>By hand.</strong> One floating rule for each resolver does the same job: block everything that goes out to the resolver, except through its tunnels. See <a href="reference/#write-your-own">Writing the rules yourself</a>.</p>
 
     <h2 id="fail-closed">Failing closed</h2>
-    <p>By default the fallback keeps everyone resolving. You can choose, instead, that some clients get <code>REFUSED</code> for internet names while no tunnel is up, so their lookups never leave by the WAN:</p>
+    <p>By default the fallback keeps everyone resolving. Instead, you can have clients refused while no tunnel is usable. They then get <code>REFUSED</code> for internet names, never an answer from outside the tunnels:</p>
     <ul>
       <li><strong>Fail closed on</strong>: interfaces, such as a VLAN whose traffic must only ever use the tunnels.</li>
-      <li><strong>Fail closed for networks</strong>: source networks routed to the firewall, such as a Tailscale tailnet or the devices of a VPN server.</li>
-      <li><strong>Fall back to Unbound's own forwarders</strong> off: every client fails closed.</li>
+      <li><strong>Fail closed for networks</strong>: networks that reach the firewall by a route, such as a Tailscale tailnet or the devices of a VPN server.</li>
+      <li><strong>Fall back to Unbound's own forwarders</strong> off: every client.</li>
     </ul>
-    <p>The firewall's own lookups from <code>127.0.0.1</code> are never refused. Local names keep resolving for a fail-closed client: host overrides and their reverse records, the system domain, DHCP lease names, domain overrides and the private reverse zones.</p>
-    <p>The set lives in an Unbound view, in the plugin's own file in core's <code>unbound.opnsense.d</code> include directory. Unbound loads it at every start already refused, so the set is refused from the first query after a boot, a restart or an upgrade, and lifted once a member is in use. Falling back arms the refuse again before the root returns to the forwarders. Apply restarts Unbound once when the set's networks change.</p>
-    <p>The page's <strong>Fail closed</strong> row shows the set and its state: off (no set), armed, lifted, not loaded (Unbound down or not started yet), not armed (with the reason and the remedy), stuck, or a fault with its message.</p>
+    <p>Local names keep resolving for these clients, and the firewall's own lookups are never refused. They are refused from the first query after a boot, until a tunnel is in use. Apply restarts Unbound once when you change which networks are covered. <a href="reference/#fail-closed">More in detail</a>.</p>
 
     <h3 id="covers">Which clients are covered</h3>
     <p><strong>Fail closed on</strong> takes the networks of the interface's own addresses. A LAN interface with <code>192.168.1.1/24</code> covers every device in <code>192.168.1.0/24</code>.</p>
@@ -72,52 +134,15 @@
       <li><strong>Tailscale</strong>: the firewall has one address of the tailnet, such as <code>100.64.0.1/32</code>. The tailnet's devices are in <code>100.64.0.0/10</code> and <code>fd7a:115c:a1e0::/48</code>.</li>
       <li><strong>Your own VPN server</strong>: with <code>10.10.0.1/32</code> on the firewall and the devices in <code>10.10.0.0/24</code>, enter <code>10.10.0.0/24</code>.</li>
     </ul>
-    <p>For IPv6, the interface's global and unique local (ULA) networks are covered. OPNsense advertises such an address as the DNS server by default, so clients use it. If yours ask the firewall at its link-local address instead, block DNS to <code>fe80::/10</code> on that interface, or turn the fallback off, which covers every client.</p>
-    <p>The local names that keep resolving are read once a minute. <code>configctl unboundupstream evaluate</code> picks up a new host override or lease at once.</p>
+    <p>Do your IPv6 clients ask the firewall at its link-local address? Then read <a href="reference/#fail-closed-ipv6">IPv6 clients</a>.</p>
 
     <h3 id="other-resolvers">Clients that also use another resolver</h3>
-    <p>Failing closed decides what Unbound answers. A client that has another resolver can still ask that one.</p>
-    <p><strong>Tailscale</strong> tries its other nameservers after a <code>REFUSED</code>. Make the firewall the tailnet's only global nameserver: "Override DNS servers" on, and "Use with exit node" on when the firewall is the exit node.</p>
-    <p><strong>DNS over HTTPS and iCloud Private Relay</strong> do not ask Unbound at all. Their lookups are encrypted, so you may be happy to leave them: Private Relay is made for privacy too. To have these clients use the firewall instead:</p>
+    <p>Failing closed decides what Unbound answers. A client that has another resolver can still ask that one:</p>
     <ul>
-      <li>Block the services by name: under <b>Services → Unbound DNS → Blocklists</b>, choose the list <b>DoH/VPN/TOR/Proxy Bypass</b> and turn on <b>Return NXDOMAIN</b> (an advanced option). <b>Source Net(s)</b> restricts it to some networks. The list also blocks VPN, Tor and proxy services, and Private Relay. To keep Private Relay, add <code>mask.icloud.com</code> and <code>mask-h2.icloud.com</code> under <b>Allowlist Domains</b>.</li>
-      <li>Add <code>use-application-dns.net</code> under <b>Blocklist Domains</b> in the same entry. It turns off Firefox's default DNS over HTTPS and is not in the list.</li>
-      <li>A blocklist only sees names that are asked of the firewall. For devices with a resolver's address built in, add firewall rules that block the known addresses of these resolvers, and port 853 for DNS over TLS.</li>
+      <li><strong>Tailscale</strong> tries its other nameservers after a <code>REFUSED</code>. Make the firewall the tailnet's only global nameserver.</li>
+      <li><strong>DNS over HTTPS and iCloud Private Relay</strong> do not ask Unbound at all. Their lookups are encrypted, so you may be happy to leave them.</li>
     </ul>
-
-    <h2 id="settings">Settings</h2>
-    <p>On <strong>Services &gt; Unbound DNS &gt; Upstream via Gateway</strong>, with its log under <strong>Upstream via Gateway Log</strong>.</p>
-    <figure class="shot">
-      <a href="images/settings.png"><img src="images/settings.png" width="2940" height="1760" loading="lazy" alt="The Upstream via Gateway settings: enabled, gateway group, default resolver 10.2.0.1, failback delay, fallback to Unbound's own forwarders, fail-closed interfaces and networks, and switch notifications"></a>
-      <figcaption>The settings in service, with each field's help shown. The group name and the notification URL are illustrative. Select the image for full size.</figcaption>
-    </figure>
-    <div class="table-wrap">
-    <table>
-      <thead><tr><th>Setting</th><th>What it does</th><th>Default</th></tr></thead>
-      <tbody>
-        <tr><td>Enable</td><td>Forward the root zone through the group's best member, and fall back when none is usable. Off returns Unbound to its own forwarders.</td><td>Off</td></tr>
-        <tr><td>Dry run</td><td>Decide and log only: Unbound's forwarders and the routes are left alone; the block and pass rules are still loaded.</td><td>On</td></tr>
-        <tr><td>Gateway group</td><td>The saved group, all of one family, whose members are the tunnels to the resolver. Every member must be monitored.</td><td></td></tr>
-        <tr><td>Default resolver</td><td>The resolver's address inside the tunnels, for every member without its own row, for example <code>198.51.100.53</code>.</td><td></td></tr>
-        <tr><td>Failback delay (seconds)</td><td>How long a better member must stay usable before Unbound returns to it, 60 to 3600; at least the longest monitor period of the members.</td><td>120</td></tr>
-        <tr><td>Fall back to Unbound's own forwarders</td><td>Off: every client gets <code>REFUSED</code> while no member is usable. The firewall's own lookups always fall back.</td><td>On</td></tr>
-        <tr><td>Fail closed on</td><td>Interfaces whose clients get <code>REFUSED</code> for internet names while no member is usable.</td><td>none</td></tr>
-        <tr><td>Fail closed for networks</td><td>Source networks routed to the firewall that fail closed the same way.</td><td>none</td></tr>
-        <tr><td>Notify on switch, Notify URL</td><td>POST each switch as JSON, for example to a Home Assistant webhook.</td><td>Off</td></tr>
-        <tr><td>Per-member resolvers</td><td>Rows below the settings: a member and its own resolver.</td><td>none</td></tr>
-      </tbody>
-    </table>
-    </div>
-    <p>While the fallback is on, Save refuses for the fail-closed fields: a gateway-group member's interface, the loopback interface, an interface with no address, a network with host bits, <code>0.0.0.0/0</code> and <code>::/0</code>, a network listed twice, and a network that overlaps loopback or a member's network.</p>
-
-    <h2 id="status">Status and notifications</h2>
-    <p>The page shows the mode (a member, or the fallback), the resolver, how long the member has been healthy, the last outage, the resolver's routes, the blocked-packet count and the Fail closed row. The privilege <strong>Status: Unbound DNS: Upstream via Gateway (API)</strong> reads the status and nothing else, for a poller's API key. Notify on switch POSTs each switch, and each change of a fail-closed problem, as JSON.</p>
-    <figure class="shot">
-      <a href="images/status.png"><img src="images/status.png" width="3220" height="1182" loading="lazy" alt="The status panel: tunnel mode through the tier 1 member, Unbound running, live and configured root forwarders, the resolver's host route, rules loaded, fail closed lifted, the last checks and switch, and every member's tier, reading and verdict"></a>
-      <figcaption>The status in tunnel mode: Unbound forwards the root zone to the provider's resolver through the tier 1 member, with all four members settled and up. The forwarders and checks are as the firewall shows them. Select the image for full size.</figcaption>
-    </figure>
-<pre><code>configctl unboundupstream state      # the status as JSON
-configctl unboundupstream stop       # undo tunnel mode now (the minute job re-enters it while enabled)</code></pre>
+    <p>What to set for each is in <a href="reference/#other-resolvers">the reference</a>.</p>
 
     <h2 id="working">Is it working?</h2>
     <p>Run a DNS leak test such as <a href="https://ipleak.net">ipleak.net</a> on a device that uses the firewall for DNS, with the plugin enabled and dry run off. What it lists as DNS servers tells you where Unbound's lookups leave:</p>
@@ -126,24 +151,27 @@ configctl unboundupstream stop       # undo tunnel mode now (the minute job re-e
       <thead><tr><th>The test shows</th><th>What it means</th></tr></thead>
       <tbody>
         <tr><td>Your VPN provider, or the hosting company its servers are in, such as Datacamp</td><td>Working: DNS goes through the tunnel. The name is often not the VPN's own.</td></tr>
-        <tr><td>The servers you set under Query Forwarding or DNS over TLS, such as Quad9 or Cloudflare</td><td>The fallback is in use: the plugin is off, dry run is on, no tunnel is usable, or the plugin refuses the tunnel. The page's <strong>Mode</strong>, its notes and <strong>Next action</strong> say which.</td></tr>
+        <tr><td>The servers you set under Query Forwarding or DNS over TLS, such as Quad9 or Cloudflare</td><td>The fallback is in use: the plugin is off, dry run is on, no tunnel is usable, or the plugin refuses the tunnel. On the plugin's page, <strong>Mode</strong>, <strong>Next action</strong>, the notes and the table of members say which.</td></tr>
         <tr><td>Your own internet provider, or your WAN address</td><td>The fallback is in use and Unbound has no forwarders, so it resolves by itself through the WAN, or its forwarders are your provider's own. Or the device does not use the firewall for DNS.</td></tr>
         <tr><td>Nothing: the test does not load, and other names do not resolve either</td><td>No tunnel is usable and this device <a href="#fail-closed">fails closed</a>: it is refused instead of answered from outside the tunnels. The page's <strong>Fail closed</strong> row reads armed.</td></tr>
         <tr><td>Cloudflare or another public resolver, while the page says the tunnel is in use</td><td>Usually the device, not the firewall: the browser's own DNS over HTTPS, or iCloud Private Relay. See <a href="#other-resolvers">Clients that also use another resolver</a>.</td></tr>
       </tbody>
     </table>
     </div>
-    <p>To leave the device out of it, ask from the firewall's own shell. The answer holds the address the lookup reached the internet from. While a tunnel is in use that is the VPN's, never your WAN's nor a forwarder's:</p>
+    <p>To leave the device out of it, ask from the firewall's own shell. The answer holds the address the lookup reached the internet from. While a tunnel is in use, that is the VPN's:</p>
     <pre><code>drill o-o.myaddr.l.google.com TXT @127.0.0.1</code></pre>
-    <p>Unbound may still answer from its cache just after a switch, so ask again a minute later. The firewall's own lookups always fall back: while no tunnel is usable, this check shows the fallback even when your clients are refused.</p>
-    <p>A leak test shows where DNS goes now, not what happens when a tunnel restarts. That is what the firewall rules are for: the page's <strong>Rules loaded</strong> row shows whether they are in place.</p>
+    <p>Just after a switch, Unbound may still answer from its cache, so ask again a minute later. The firewall's own lookups always fall back. While no tunnel is usable, this check shows the fallback even when your clients are refused.</p>
+    <p>A leak test shows where DNS goes now, not what happens when a tunnel restarts. That is what <a href="#rules">the firewall rules</a> are for. The <strong>Firewall rules</strong> table on the page shows whether they are in place, and whether they block.</p>
 
     <h2 id="uninstall">Upgrade and uninstall</h2>
     <p>During an upgrade of the package, Unbound uses its own forwarders for about a minute, until the new version takes over. Clients that fail closed stay refused through it.</p>
-    <p>Uninstall from <strong>System &gt; Firmware &gt; Plugins</strong>. The removal returns Unbound to its own forwarders and takes the plugin's route, rules, minute job and view with it. If it cannot finish, the plugin's log names the commands to run.</p>
+    <p>Uninstall from <strong>System &gt; Firmware &gt; Plugins</strong>. The removal returns Unbound to its own forwarders and takes the plugin's route and rules with it. If it cannot finish, the plugin's log names the commands to run.</p>
 
     <h2 id="source">Source and install</h2>
     <p>Install it from the LegoTypes repository: see <a href="../install/">Install</a>. Source: <a href="https://github.com/LegoTypes/plugins/tree/main/dns/unbound-upstream">LegoTypes/plugins, <code>dns/unbound-upstream</code></a>. What changed in each version: <a href="https://github.com/LegoTypes/plugins/blob/main/dns/unbound-upstream/pkg-descr">Changelog</a>. What is proven before a release, and how to run the tests: <a href="https://github.com/LegoTypes/plugins/blob/main/dns/unbound-upstream/TESTING.md">Testing</a>.</p>
+
+    <h2 id="reference">Reference</h2>
+    <p id="status">Everything else is on <a href="reference/">the reference page</a>: <a href="reference/#settings">settings</a>, <a href="reference/#rules">the firewall rules</a>, <a href="reference/#refused">when the tunnel is refused</a>, <a href="reference/#status">status and notifications</a> and <a href="reference/#cli">the command line</a>.</p>
   </main>
 </div>
 
