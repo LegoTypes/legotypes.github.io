@@ -223,7 +223,7 @@
       </tbody>
     </table>
     </div>
-    <p>To have IPv6 in a tunnel refused while the tunnel is lossy, choose the tunnel's own IPv6 gateway.</p>
+    <p><strong>Do not choose the gateway of a VPN tunnel.</strong> When its IPv6 is refused, a device goes on over IPv4. If that IPv4 does not go through the VPN, the traffic leaves outside it. If it goes through the same lossy tunnel, nothing is gained.</p>
 
     <h2 id="notes">What the page's notes mean</h2>
     <div class="table-wrap">
