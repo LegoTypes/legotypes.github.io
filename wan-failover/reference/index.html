@@ -48,7 +48,7 @@
 
   <main class="content">
     <p class="back"><a href="../">← Back to the guide</a></p>
-    <div class="eyebrow"><a href="../">WAN Failover</a> · os-wan-failover 1.10</div>
+    <div class="eyebrow"><a href="../">WAN Failover</a> · os-wan-failover 1.11</div>
     <h1>Reference</h1>
     <p class="lede">For looking things up. To set the plugin up, start with <a href="../">the guide</a>.</p>
 
@@ -60,17 +60,26 @@
       <tbody>
         <tr><td>Enable</td><td>Holds and releases WANs, moves connections and restarts Tailscale. Off releases every hold and lets IPv6 out again at once.</td><td>Off</td></tr>
         <tr><td>Dry run</td><td>Decides and logs only. Nothing is held, refused, ended or restarted. IPv6 rules that only log go on logging. See <a href="../#look-first">Look before it acts</a>.</td><td>On</td></tr>
-        <tr><td>WAN gateways</td><td>The IPv4 gateways to manage, normally the two WANs. Only saved gateways are listed. Each must be enabled and monitored, or Apply refuses it.</td><td>None</td></tr>
+        <tr><td>IPv4 WAN gateways</td><td>Your internet connections with IPv4, normally the two WANs. Connections move between them, and they are what devices use while IPv6 is refused. Only saved gateways are listed, and <a href="#listed">no VPN tunnels</a>. Each must be enabled and monitored, or Apply refuses it.</td><td>None</td></tr>
         <tr><td>Move connections back</td><td>Ends the connections that belong on a recovered WAN, so that they reconnect through it.</td><td>On</td></tr>
         <tr><td>Failback delay (minutes)</td><td>How long a recovered WAN must read clean before connections move back, from 0 to 120. 0 moves them as soon as the WAN is released.</td><td>10</td></tr>
         <tr><td>Restart Tailscale</td><td>Restarts tailscaled when the IPv4 default route has really changed.</td><td>On</td></tr>
-        <tr><td>IPv6 gateways</td><td>The IPv6 gateways to watch. Only saved gateways are listed. Each must be enabled and monitored, and each needs an interface of its own, or Apply refuses it. With none, the plugin leaves IPv6 alone.</td><td>None</td></tr>
+        <tr><td>IPv6 WAN gateways</td><td>The IPv6 gateways of your internet connections, or of a tunnel broker. Only saved gateways are listed, and <a href="#listed">no VPN tunnels</a>. Each must be enabled and monitored, and each needs an interface of its own, or Apply refuses it. With none, the plugin leaves IPv6 alone.</td><td>None</td></tr>
         <tr><td>Create IPv6 rules</td><td>Writes the firewall rules for each of them. Off: the plugin only watches and reports.</td><td>On</td></tr>
         <tr><td>Enabled: IPv6 rules</td><td>The rules refuse IPv6 while the gateway is lossy. Off: they only log.</td><td>Off</td></tr>
       </tbody>
     </table>
     </div>
     <p><em>Packet Loss Low Threshold</em>, <em>Packet Loss High Threshold</em> and the monitor's <em>Time Period</em> are settings of each gateway, on <strong>System &gt; Gateways &gt; Configuration</strong>.</p>
+
+    <h3 id="listed">Which gateways are listed</h3>
+    <p>Both lists are for internet connections: Ethernet, VLAN, PPPoE, a modem, or the <code>gif</code> or <code>gre</code> tunnel of a tunnel broker such as Hurricane Electric.</p>
+    <p>VPN tunnels are left out: WireGuard, OpenVPN, IPsec, Tailscale, ZeroTier, NetBird, OpenConnect and tinc. The plugin would treat one as a WAN, and a tunnel needs a WAN itself:</p>
+    <ul>
+      <li><strong>IPv4:</strong> a WAN could be held down because a tunnel still works. To move between tunnels, use a gateway group.</li>
+      <li><strong>IPv6:</strong> when a tunnel's IPv6 is refused, a device goes on over IPv4. If that IPv4 does not go through the VPN, the traffic leaves outside it. If it goes through the same lossy tunnel, nothing is gained.</li>
+    </ul>
+    <p>If your only public IPv6 comes through WireGuard, its gateway is not listed either. Your IPv6 works as before, and the plugin does not watch it.</p>
 
     <h2 id="decides">When a WAN goes out and comes back</h2>
     <p><strong>Out.</strong> A WAN is held while another WAN is usable and one of these is true:</p>
@@ -223,14 +232,16 @@
       </tbody>
     </table>
     </div>
-    <p><strong>Do not choose the gateway of a VPN tunnel.</strong> When its IPv6 is refused, a device goes on over IPv4. If that IPv4 does not go through the VPN, the traffic leaves outside it. If it goes through the same lossy tunnel, nothing is gained.</p>
+    <p>The gateways of VPN tunnels themselves are <a href="#listed">not in the list</a>.</p>
 
     <h2 id="notes">What the page's notes mean</h2>
     <div class="table-wrap">
     <table>
       <thead><tr><th>The note says</th><th>What to do</th></tr></thead>
       <tbody>
-        <tr><td>Fewer than two WAN gateways selected</td><td>Select the second WAN. A hold needs another WAN to move to. Refusing IPv6 needs only one.</td></tr>
+        <tr><td>Fewer than two IPv4 WAN gateways selected</td><td>Select the second WAN. A hold needs another WAN to move to. Refusing IPv6 needs only one.</td></tr>
+        <tr><td>No IPv4 WAN gateway selected: IPv6 is never refused.</td><td>Select your IPv4 WAN. Without one the plugin does not know whether devices can use IPv4.</td></tr>
+        <tr><td>A gateway is a VPN tunnel, or on a loopback interface</td><td>Deselect it and Apply. It works as before until then, and is not listed again after that. <a href="#listed">Why</a>.</td></tr>
         <tr><td>A selected gateway no longer exists</td><td>It was renamed or deleted. Select the right one and Apply.</td></tr>
         <tr><td>A gateway is disabled, or has gateway monitoring disabled</td><td>Turn it on under System &gt; Gateways &gt; Configuration, or deselect it. Until then the plugin cannot judge it, and does not hold the other WAN in its favour.</td></tr>
         <tr><td>A hold record that does not belong to this plugin was ignored</td><td>Its gateway stays forced down, as after restoring a backup. Clear <em>Mark Gateway as Down</em> if you want it back.</td></tr>

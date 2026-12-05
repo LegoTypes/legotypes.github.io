@@ -36,7 +36,7 @@
   </aside>
 
   <main class="content">
-    <div class="eyebrow">OPNsense plugin · os-wan-failover 1.10</div>
+    <div class="eyebrow">OPNsense plugin · os-wan-failover 1.11</div>
     <h1>WAN Failover</h1>
     <p class="lede">Takes a lossy WAN out of service, brings it back only once it is clean, and moves your connections to the right WAN both ways.</p>
 
@@ -67,7 +67,7 @@
     <p>Then, on <strong>System &gt; Gateways &gt; WAN Failover</strong>:</p>
     <ol class="steps">
       <li>Turn on <strong>Enable</strong>. Leave <strong>Dry run</strong> on for now.</li>
-      <li>Choose your WANs under <strong>WAN gateways</strong>.</li>
+      <li>Choose your WANs under <strong>IPv4 WAN gateways</strong>. Gateways of VPN tunnels are not in the list, as they are no internet connections.</li>
       <li>Leave the rest as it is, and select <strong>Apply</strong>.</li>
     </ol>
     <p id="settings">Nothing has changed yet: in dry run the plugin only decides and logs. Go on with the next section. Every setting is explained in <a href="reference/#settings">the reference</a>.</p>
@@ -106,7 +106,7 @@
     <p>While a WAN's IPv6 is lossy and an IPv4 WAN works, the plugin can refuse outgoing IPv6 on it. Devices get an answer at once and go on over IPv4, instead of waiting for packets that are lost. When a full monitor window shows no loss, IPv6 is let out again.</p>
     <p>It does this with firewall rules. You can see them, and what they would refuse, before they refuse anything:</p>
     <ol class="steps">
-      <li><strong>Choose your WAN's IPv6 gateway</strong> under <strong>IPv6 gateways</strong>. Leave <strong>Create IPv6 rules</strong> on and <strong>Enabled: IPv6 rules</strong> off, and select Apply.</li>
+      <li><strong>Choose your WAN's IPv6 gateway</strong> under <strong>IPv6 WAN gateways</strong>. Leave <strong>Create IPv6 rules</strong> on and <strong>Enabled: IPv6 rules</strong> off, and select Apply.</li>
       <li><strong>Look at the rule.</strong> The page now has an IPv6 table. Select the ID in it: the rule opens on Firewall: Rules, in the group <em>Automatically generated rules</em>. <em>See them in the full list of rules</em> shows where it stands among yours.</li>
       <li><strong>Wait for a lossy spell.</strong> The table then says <em>lossy (log only)</em>. Select <strong>log</strong> next to the ID to see the connections that the rule would have refused.</li>
       <li><strong>Turn on Enabled: IPv6 rules</strong> and select Apply. If the gateway is lossy at that moment, the page asks first, as its open IPv6 connections then end. Dry run must be off.</li>
